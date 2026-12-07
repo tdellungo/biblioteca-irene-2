@@ -19,7 +19,7 @@ function fascia(giorni) {
     return giorni === null ? 'ignota' : fasce.find(voce => giorni <= voce.limite).id;
 }
 
-function valore(valoreOriginale) {
+export function importoNonNegativo(valoreOriginale) {
     const numero = importo(valoreOriginale);
     return numero !== null && numero >= 0 ? numero : null;
 }
@@ -32,17 +32,22 @@ function totale(valori) {
     };
 }
 
+export function anzianitaAcquisto(copia, oggi) {
+    const acquisto = dataCatalogo(copia.dataAcquisto);
+    const giorni = acquisto && acquisto <= oggi ? distanza(acquisto, oggi) : null;
+    return { giorni, fascia: fascia(giorni) };
+}
+
 export function preparaMagazzino(copie, oggi = oggiRoma()) {
     const comparabili = indicizzaVenditeComparabili(copie, oggi);
     return copie.map(copia => {
-        const acquisto = dataCatalogo(copia.dataAcquisto);
         const cessione = copia.stato === 'ceduto' ? dataCatalogo(copia.dataCessione) : null;
         return {
             id: copia.id,
             stato: copia.stato || 'collezione',
-            costo: valore(copia.prezzoAcquisto),
+            costo: importoNonNegativo(copia.prezzoAcquisto),
             stima: copia.stato === 'vendita' ? stimaCommerciale(copia, comparabili).valore : null,
-            anzianita: fascia(acquisto && acquisto <= oggi ? distanza(acquisto, oggi) : null),
+            anzianita: anzianitaAcquisto(copia, oggi).fascia,
             cessione: cessione && cessione <= oggi ? cessione : null,
             durata: giorniVenditaEffettivi(copia, oggi)
         };

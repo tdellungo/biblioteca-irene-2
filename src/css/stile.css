@@ -642,3 +642,15 @@ footer {
     border-radius: 50%; margin: 16px auto;
 }
 .anello-magazzino::after { content: ''; width: 56%; aspect-ratio: 1; background: #fff; border-radius: 50%; }
+
+.elenco-opportunita { list-style: none; padding: 0; margin: 0; }
+.elenco-opportunita li { padding: 10px 0; border-top: 1px solid #d7dce1; overflow-wrap: anywhere; }
+.elenco-opportunita li > span { display: block; }
+.elenco-opportunita p { margin: 4px 0 0; }
+.scheda-opportunita {
+    min-height: 44px; max-width: 100%; padding: 4px 0; border: 0; text-align: left;
+    background: transparent; color: #155d87; font: inherit; font-weight: 700; text-decoration: underline;
+    cursor: pointer; overflow-wrap: anywhere;
+}
+.pagine-opportunita { display: flex; flex-wrap: wrap; gap: 8px; }
+.pagine-opportunita button { min-height: 44px; padding: 6px 10px; }

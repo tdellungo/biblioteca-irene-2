@@ -55,13 +55,14 @@ function mostraControlliMagazzino(area) {
         <label>Analisi <select data-campo="tipo"></select></label>
         <label>Fascia <select data-campo="fascia"></select></label>
         <p data-contesto-magazzino></p>
-        <button type="button">Cancella filtro Magazzino</button><p role="status"></p>`;
+        <button type="button">Cancella filtro ${filtro.opportunita ? 'Opportunità' : 'Magazzino'}</button><p role="status"></p>`;
     const tipo = area.querySelector('[data-campo="tipo"]');
     const fascia = area.querySelector('[data-campo="fascia"]');
     for (const [id, nome] of Object.entries(tipiMagazzino)) {
         if (id !== 'vendita' || filtro.periodo) tipo.add(new Option(nome, id));
     }
     tipo.value = filtro.tipo;
+    tipo.closest('label').hidden = Boolean(filtro.opportunita);
     function aggiornaFasce() {
         fascia.replaceChildren(...fasce.map(voce => new Option(voce.nome, voce.id)));
         if (filtro.tipo === 'vendita') fascia.add(new Option('Data di cessione non determinabile', 'senza-cessione'));
@@ -84,8 +85,8 @@ function mostraControlliMagazzino(area) {
     aggiornaFasce();
 }
 
-export function filtraMagazzino(tipo, fascia, periodo, oggi) {
-    filtro = { magazzino: true, tipo, fascia, periodo, oggi };
+export function filtraMagazzino(tipo, fascia, periodo, oggi, { opportunita = false } = {}) {
+    filtro = { magazzino: true, tipo, fascia, periodo, oggi, opportunita };
     aggiornaFiltro();
     document.querySelector('[data-vista="catalogo"]').click();
     $('filtro-economico').querySelector('[data-campo="fascia"]').focus();

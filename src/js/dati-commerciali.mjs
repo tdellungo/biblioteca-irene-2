@@ -124,3 +124,7 @@ export function stimaCommerciale(copia, indice) {
     const manuale = importoManuale !== null && importoManuale >= 0 ? importoManuale : null;
     return { storico, manuale, valore: storico ?? manuale, comparabili: comparabili.length };
 }
+
+export function suggerisciPrezzo(valoreBase) {
+    return valoreBase === null ? null : valoreBase + 2;
+}

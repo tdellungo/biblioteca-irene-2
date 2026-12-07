@@ -1,6 +1,7 @@
 // Navigazione e selezione del periodo; nessun accesso diretto a Firestore.
 import { aggiornaEconomia } from "./economia.mjs";
 import { aggiornaMagazzino } from './magazzino.mjs';
+import './opportunita.mjs';
 import { oggiRoma } from './dati-commerciali.mjs';
 
 const viste = document.querySelectorAll('[data-vista]');

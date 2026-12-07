@@ -1,6 +1,6 @@
 import { corrisponde } from "./motore-economico.mjs";
 import { apriNuovaCopia } from "./nuova-copia.mjs";
-import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale } from "./dati-commerciali.mjs";
+import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale, suggerisciPrezzo } from "./dati-commerciali.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import {
     getFirestore,
@@ -459,11 +459,7 @@ window.mostraScheda = function(id) {
     const { storico: valoreStorico, manuale: stimaManuale, valore: valoreBase, comparabili } =
         stimaCommerciale(libro, indicizzaVenditeComparabili(libri));
 
-// Prezzo suggerito: valore base + 2 euro
-const prezzoSuggerito =
-    valoreBase !== null
-        ? valoreBase + 2
-        : null;
+    const prezzoSuggerito = suggerisciPrezzo(valoreBase);
 let spiegazioneValore = "";
 
 if (valoreStorico !== null) {
