@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { periodi, sposta } from '../src/js/motore-economico.mjs';
+import { analisiVendite, fotografiaMagazzino, preparaMagazzino, selezionaCopieMagazzino } from '../src/js/motore-magazzino.mjs';
+
+const oggi = '2026-12-07';
+
+test('fotografia: stati distinti, importi noti e parziali, stime registrate e costo zero', () => {
+    const righe = preparaMagazzino([
+        { stato: 'vendita', prezzoAcquisto: '1.234,56', stimaValore: '1.500,00' },
+        { stato: 'vendita', prezzoAcquisto: 0, stimaValore: 0 },
+        { stato: 'vendita', prezzoAcquisto: null, prezzoCessione: 99, stimaValore: -1 },
+        { stato: 'collezione', prezzoAcquisto: 11 },
+        { prezzoAcquisto: '2' },
+        { stato: 'ceduto', prezzoAcquisto: 500 },
+        { stato: 'altro', prezzoAcquisto: 700 }
+    ], oggi);
+    const attuale = fotografiaMagazzino(righe, oggi, oggi);
+    assert.deepEqual([attuale.numero, attuale.personali, attuale.cedute, attuale.altriStati], [3, 2, 1, 1]);
+    assert.deepEqual(attuale.immobilizzato, { valore: 1234.56, mancanti: 1 });
+    assert.deepEqual(attuale.personale, { valore: 13, mancanti: 0 });
+    assert.deepEqual(attuale.stimato, { valore: 1500, mancanti: 1 });
+    const incompleto = fotografiaMagazzino(preparaMagazzino([{ stato: 'vendita', prezzoAcquisto: -1 }], oggi), oggi, oggi);
+    assert.deepEqual(incompleto.immobilizzato, { valore: null, mancanti: 1 });
+    assert.deepEqual(incompleto.personale, { valore: 0, mancanti: 0 });
+});
+
+test('anzianità: tutti i confini, data futura, data invalida e creato convenzionale', () => {
+    const acquisti = [0, 89, 90, 179, 180, 364, 365, 900, -1].map(giorni => ({
+        stato: 'vendita', dataAcquisto: sposta(oggi, -giorni)
+    }));
+    acquisti.push({ stato: 'vendita', creato: '2021-01-01' }, { stato: 'vendita', dataAcquisto: '2025-02-29' });
+    const attuale = fotografiaMagazzino(preparaMagazzino(acquisti, oggi), oggi, oggi);
+    assert.deepEqual(attuale.fasce.map(voce => voce.numero), [2, 2, 2, 2, 3]);
+});
+
+test('vendite: mediana e media, confronto di cessioni effettive e date non determinabili', () => {
+    const ceduta = (id, acquisto, cessione) => ({
+        id, stato: 'ceduto', dataAcquisto: acquisto, dataCessione: cessione, creato: '2026-12-01'
+    });
+    const righe = preparaMagazzino([
+        ceduta('zero', '2026-12-01', '2026-12-01'),
+        ceduta('otto', '2026-11-25', '2026-12-03'),
+        ceduta('cento', '2026-08-29', '2026-12-07'),
+        ceduta('senza-acquisto', null, '2026-12-05'),
+        ceduta('invertita', '2026-12-05', '2026-12-04'),
+        ceduta('senza-cessione', '2026-11-01', null),
+        ceduta('futura', '2026-12-01', '2026-12-08'),
+        ceduta('precedente', '2026-10-30', '2026-11-01')
+    ], oggi);
+    const confronto = periodi({ tipo: 'mese', valore: '2026-12' }, oggi);
+    const attuali = analisiVendite(righe, confronto.attuale);
+    const precedenti = analisiVendite(righe, confronto.precedente);
+    assert.deepEqual([attuali.media, attuali.mediana, attuali.numero, attuali.mancanti, attuali.senzaCessione], [36, 8, 3, 2, 2]);
+    assert.deepEqual([precedenti.media, precedenti.mediana, precedenti.numero], [2, 2, 1]);
+    const due = analisiVendite(righe, { inizio: '2026-12-01', fine: '2026-12-03' });
+    assert.equal(due.mediana, 4);
+    assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: 'ignota', periodo: confronto.attuale }),
+        ['senza-acquisto', 'invertita']);
+    assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: 'senza-cessione' }),
+        ['senza-cessione', 'futura']);
+    assert.equal(fotografiaMagazzino(righe, confronto.precedente.fine, oggi), null);
+});
+
+test('filtri di giacenza: capitale ordinato, costo zero prima del mancante, collezione esclusa', () => {
+    const righe = preparaMagazzino([
+        ['basso', 'vendita', 2], ['ignoto', 'vendita', null], ['alto', 'vendita', '20,00'],
+        ['zero', 'vendita', 0], ['personale', 'collezione', 30], ['ceduto', 'ceduto', 20]
+    ].map(([id, stato, prezzoAcquisto]) => ({ id, stato, prezzoAcquisto, dataAcquisto: oggi })), oggi);
+    assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'capitale', fascia: '0-89' }), ['alto', 'basso', 'zero', 'ignoto']);
+    assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'anzianita', fascia: '0-89' }), ['basso', 'ignoto', 'alto', 'zero']);
+});
+
+test('stima: precedenza alla moda dei comparabili, ripiego manuale e assenza distinta da zero', () => {
+    const inVendita = { id: 'in-vendita', stato: 'vendita', isbn: '123', anno: '2000', editore: ' Editore ', stimaValore: 0 };
+    const ceduta = (id, prezzoCessione, altro = {}) => ({
+        ...inVendita, id, stato: 'ceduto', editore: 'editore', prezzoCessione, ...altro
+    });
+    const fonte = [
+        ceduta('prima', '22,50'), ceduta('seconda', 22.5), ceduta('terza', 25),
+        ceduta('altro-anno', 25, { anno: '2001' }), ceduta('altro-editore', 25, { editore: 'Altro' }),
+        ceduta('altro-isbn', 25, { isbn: '456' }), ceduta('invalida', '25xyz'),
+        ceduta('futura', 25, { dataCessione: '2026-12-08' }), ceduta('zero', 0)
+    ];
+    const stima = (copia, storico) => preparaMagazzino([copia, ...storico], oggi)[0].stima;
+    assert.equal(stima(inVendita, fonte), 22.5);
+    assert.equal(stima(inVendita, [...fonte, ceduta('pari', 25)]), 0);
+    assert.equal(stima(inVendita, [ceduta('unica', 25)]), 0);
+    assert.equal(stima({ ...inVendita, stimaValore: null, prezzoAcquisto: 2 }, []), null);
+});
+
+test('ogni barra dei tempi di vendita conta gli stessi identificativi del filtro', () => {
+    const periodo = { inizio: '2026-12-01', fine: oggi };
+    const righe = preparaMagazzino([
+        ['breve', '2026-12-01', oggi], ['lunga', '2024-01-01', oggi],
+        ['acquisto-ignoto', null, oggi], ['cessione-ignota', '2026-01-01', null],
+        ['cessione-futura', '2026-01-01', '2026-12-08'],
+        ['fuori-periodo', '2026-01-01', '2026-11-30'],
+        ['in-vendita', '2026-12-01', oggi]
+    ].map(([id, dataAcquisto, dataCessione]) => ({
+        id, stato: id === 'in-vendita' ? 'vendita' : 'ceduto', dataAcquisto, dataCessione
+    })), oggi);
+    const analisi = analisiVendite(righe, periodo);
+    const attesi = [['breve'], [], [], ['lunga'], ['acquisto-ignoto'], ['cessione-ignota', 'cessione-futura']];
+    const fasce = [...analisi.fasce, { id: 'senza-cessione', numero: analisi.senzaCessione }];
+    fasce.forEach(({ id, numero }, indice) => {
+        const ids = selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: id, periodo });
+        assert.deepEqual(ids, attesi[indice]);
+        assert.equal(numero, ids.length);
+    });
+});

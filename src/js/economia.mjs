@@ -1,4 +1,5 @@
 import { periodi, movimenti, riepilogo, differenza, serie } from './motore-economico.mjs';
+import { fasce, preparaMagazzino, selezionaCopieMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 const $ = id => document.getElementById(id);
 const nomi={ricavi:'Ricavi',acquisti:'Acquisti',margine:'Margine lordo realizzato',roi:'ROI',cassa:'Saldo di cassa'};
 const numero = n => new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}).format(n);
@@ -14,7 +15,9 @@ function seleziona(inizio,fine,tipo) {
 }
 function aggiornaFiltro() {
     const area=$('filtro-economico');area.hidden=!filtro;
-    if(filtro) {
+    if (filtro?.magazzino) {
+        mostraControlliMagazzino(area);
+    } else if(filtro) {
         area.innerHTML=`<h3>Filtro dal cruscotto</h3>
             <p>Copie con movimenti nel periodo, incluse date convenzionali. Si combina con ricerca e stato del catalogo. Tornando al Cruscotto l’analisi rimane conservata.</p>
             <label>Dal <input type="date" data-campo="inizio"></label>
@@ -34,8 +37,67 @@ function aggiornaFiltro() {
         });
         area.querySelector('button').addEventListener('click',()=>{filtro=null;aggiornaFiltro();});
     }
-    document.dispatchEvent(new CustomEvent('irenus:filtro-economico',{detail:filtro}));
+    applicaFiltro();
 }
+
+function applicaFiltro() {
+    let detail = filtro;
+    if (filtro?.magazzino) {
+        const ids = selezionaCopieMagazzino(preparaMagazzino(copie ?? [], filtro.oggi), filtro);
+        detail = { posizioni: new Map(ids.map((id, indice) => [id, indice])), ordina: filtro.tipo === 'capitale' };
+    }
+    document.dispatchEvent(new CustomEvent('irenus:filtro-economico', { detail }));
+}
+
+function mostraControlliMagazzino(area) {
+    area.innerHTML = `<h3>Filtro dal cruscotto</h3>
+        <p>Si combina con ricerca e stato del catalogo. Tornando al Cruscotto, l’analisi rimane conservata.</p>
+        <label>Analisi <select data-campo="tipo"></select></label>
+        <label>Fascia <select data-campo="fascia"></select></label>
+        <p data-contesto-magazzino></p>
+        <button type="button">Cancella filtro Magazzino</button><p role="status"></p>`;
+    const tipo = area.querySelector('[data-campo="tipo"]');
+    const fascia = area.querySelector('[data-campo="fascia"]');
+    for (const [id, nome] of Object.entries(tipiMagazzino)) {
+        if (id !== 'vendita' || filtro.periodo) tipo.add(new Option(nome, id));
+    }
+    tipo.value = filtro.tipo;
+    function aggiornaFasce() {
+        fascia.replaceChildren(...fasce.map(voce => new Option(voce.nome, voce.id)));
+        if (filtro.tipo === 'vendita') fascia.add(new Option('Data di cessione non determinabile', 'senza-cessione'));
+        fascia.value = filtro.fascia;
+        area.querySelector('[data-contesto-magazzino]').textContent = filtro.tipo === 'capitale'
+            ? 'Ordine per costo di acquisto decrescente. Costi ignoti in fondo.'
+            : filtro.tipo === 'vendita' && filtro.fascia !== 'senza-cessione'
+                ? `Cessioni dal ${filtro.periodo.inizio} al ${filtro.periodo.fine}.` : '';
+    }
+    for (const controllo of [tipo, fascia]) {
+        controllo.addEventListener('change', () => {
+            filtro.tipo = tipo.value;
+            filtro.fascia = tipo.value !== 'vendita' && fascia.value === 'senza-cessione' ? 'ignota' : fascia.value;
+            aggiornaFasce();
+            area.querySelector('[role="status"]').textContent = 'Filtro aggiornato.';
+            applicaFiltro();
+        });
+    }
+    area.querySelector('button').addEventListener('click', () => { filtro = null; aggiornaFiltro(); });
+    aggiornaFasce();
+}
+
+export function filtraMagazzino(tipo, fascia, periodo, oggi) {
+    filtro = { magazzino: true, tipo, fascia, periodo, oggi };
+    aggiornaFiltro();
+    document.querySelector('[data-vista="catalogo"]').click();
+    $('filtro-economico').querySelector('[data-campo="fascia"]').focus();
+    $('filtro-economico').scrollIntoView({ block: 'start' });
+}
+
+export function periodoCruscotto(oggi) {
+    const tipo = $('periodo-tipo').value;
+    return periodi({ tipo, valore: $('periodo-' + tipo)?.value, dal: $('periodo-dal').value,
+        al: $('periodo-al').value, confronto: $('periodo-confronto').value }, oggi);
+}
+
 const tipoMovimento=k=>k==='acquisti'?'acquisto':k==='cassa'?'entrambi':'cessione';
 function grafico(titolo,righe,k) {
     const articolo=document.createElement('article');articolo.className='cruscotto-card grafico-economico';
@@ -66,8 +128,7 @@ export function aggiornaEconomia() {
         $('copertura-economia').textContent='Intervallo non valido. Correggi i controlli per visualizzare i dati.';return;
     }
     let p;
-    try {p=periodi({tipo:$('periodo-tipo').value,valore:$('periodo-'+$('periodo-tipo').value)?.value,
-        dal:$('periodo-dal').value,al:$('periodo-al').value,confronto:$('periodo-confronto').value});}
+    try {p=periodoCruscotto();}
     catch(e){$('copertura-economia').textContent=e.message;return;}
     const annuale=$('periodo-tipo').value==='anno';
     const opzioni={parziali:annuale,mensile:annuale};
@@ -120,5 +181,9 @@ export function aggiornaEconomia() {
     etichetta.append(selettore);$('grafici-economia').lastElementChild.insertBefore(etichetta,$('grafici-economia').lastElementChild.querySelector('.barre-economiche'));
 
 }
-document.addEventListener('irenus:catalogo',e=>{copie=e.detail;aggiornaEconomia();});
+document.addEventListener('irenus:catalogo', e => {
+    copie = e.detail;
+    aggiornaEconomia();
+    if (filtro?.magazzino) applicaFiltro();
+});
 if(window.irenusCopie){copie=window.irenusCopie;aggiornaEconomia();}

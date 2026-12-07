@@ -1,0 +1,134 @@
+const { chromium } = require('playwright');
+const fs = require('node:fs/promises');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const radice = path.resolve(__dirname, '..');
+const copie = [
+    { id: 'basso', titolo: 'Libro economico', stato: 'vendita', dataAcquisto: '2026-12-01', prezzoAcquisto: 5, stimaValore: 12 },
+    { id: 'ignoto', titolo: 'Libro senza costo', stato: 'vendita', dataAcquisto: '2026-12-01' },
+    { id: 'alto', titolo: 'Libro costoso', stato: 'vendita', dataAcquisto: '2026-12-01', prezzoAcquisto: 30, stimaValore: 0 },
+    { id: 'anziano', titolo: 'Libro senza data effettiva', stato: 'vendita', creato: '2022-01-01', prezzoAcquisto: 0 },
+    { id: 'personale', titolo: 'Libro personale', stato: 'collezione', prezzoAcquisto: 50 },
+    { id: 'ceduto', titolo: 'Libro ceduto', stato: 'ceduto', dataAcquisto: '2026-12-01', dataCessione: '2026-12-03' },
+    { id: 'prima', titolo: 'Libro ceduto a novembre', stato: 'ceduto', dataAcquisto: '2026-10-25', dataCessione: '2026-11-02' },
+    { id: 'senza-cessione', titolo: 'Libro ceduto senza data', stato: 'ceduto', dataAcquisto: '2026-11-01', creato: '2026-12-04' }
+];
+
+async function verificaMagazzino() {
+    const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true, timeout: 15000 });
+    try {
+        const pagina = await browser.newPage({ timezoneId: 'Europe/Rome', serviceWorkers: 'block' });
+        const errori = [];
+        const richiesteEsterne = [];
+        pagina.on('pageerror', errore => errori.push(errore.message));
+        await pagina.clock.setFixedTime(new Date('2026-12-07T12:00:00Z'));
+        await pagina.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            if (url.hostname === 'irenus.test') {
+                const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+                const body = await fs.readFile(path.join(radice, file));
+                const contentType = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : 'text/javascript';
+                return route.fulfill({ body, contentType });
+            }
+            if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('firebase-app.js')) {
+                return route.fulfill({ body: 'export const initializeApp = () => ({});', contentType: 'text/javascript' });
+            }
+            if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('firebase-firestore.js')) {
+                const body = `
+                    window.letture = 0;
+                    window.scritture = [];
+                    const copie = ${JSON.stringify(copie)};
+                    export const getFirestore = () => ({});
+                    export const collection = () => ({});
+                    export const getDocs = async () => {
+                        window.letture++;
+                        return { docs: copie.map(({ id, ...dati }) => ({ id, data: () => dati })) };
+                    };
+                    export const doc = (...args) => args;
+                    export const updateDoc = (...args) => window.scritture.push(args);
+                    export const addDoc = (...args) => window.scritture.push(args);
+                `;
+                return route.fulfill({ body, contentType: 'text/javascript' });
+            }
+            richiesteEsterne.push(url.hostname);
+            return route.abort();
+        });
+
+        await pagina.goto('http://irenus.test/');
+        const libri = pagina.locator('.libro');
+        await libri.first().waitFor();
+        const cruscotto = () => pagina.getByRole('button', { name: 'Cruscotto', exact: true }).click();
+        const magazzino = pagina.locator('#pannello-magazzino');
+        const indicatori = magazzino.locator('#indicatori-magazzino');
+        const grafici = magazzino.locator('#grafici-magazzino');
+        const grafico = nome => grafici.locator('article').filter({ has: pagina.getByRole('heading', { name: nome, exact: true }) });
+        const filtro = pagina.locator('#filtro-economico');
+        const ricerca = pagina.locator('#search-filter');
+        const titoli = () => libri.locator('h3').allTextContents();
+
+        await ricerca.fill('Libro');
+        await cruscotto();
+        await pagina.getByRole('button', { name: 'Magazzino', exact: true }).click();
+        for (const width of [1280, 390, 320]) {
+            await pagina.setViewportSize({ width, height: 850 });
+            assert(await magazzino.isVisible());
+            assert(await pagina.locator('.anello-magazzino').isVisible());
+            assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow a ${width}px`);
+        }
+        assert.match(await magazzino.locator('#copertura-magazzino').innerText(), /4 in vendita, 1 in collezione personale, 3 cedute/);
+        assert.match(await indicatori.innerText(), /35,00.*totale parziale/s);
+        assert.match(await indicatori.innerText(), /50,00/);
+        assert.match(await indicatori.innerText(), /12,00/);
+        assert.match(await indicatori.innerText(), /Tempo medio di vendita\s+2 giorni.*Confronto: 8 giorni/s);
+        const giacenze = grafico('Confronto delle giacenze e andamento del capitale');
+        assert.match(await giacenze.innerText(), /2026-12-07: 4 copie.*2026-11-07: consistenza e capitale immobilizzato non determinabili/s);
+        await pagina.locator('#periodo-tipo').selectOption('personalizzato');
+        await pagina.locator('#periodo-dal').fill('2026-11-01');
+        await pagina.locator('#periodo-al').fill('2026-11-07');
+        assert.match(await giacenze.innerText(), /2026-11-07: consistenza e capitale immobilizzato non determinabili/);
+        assert.match(await indicatori.innerText(), /Tempo mediano di vendita\s+8 giorni/);
+        await pagina.locator('#periodo-tipo').selectOption('mese');
+
+        await grafico('Capitale immobilizzato').locator('[data-fascia="0-89"]').press('Enter');
+        assert(await filtro.isVisible());
+        assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow filtro a 320px');
+        assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro costoso', 'Libro economico', 'Libro senza costo']);
+        await filtro.locator('[data-campo="fascia"]').selectOption('ignota');
+        assert.match((await titoli()).join(''), /senza data effettiva/);
+
+        await cruscotto();
+        assert(await magazzino.isVisible());
+        assert.equal(await pagina.locator('#periodo-tipo').inputValue(), 'mese');
+        await grafico('Anzianità delle copie in vendita').locator('[data-fascia="ignota"]').click();
+        assert.equal(await filtro.locator('[data-campo="tipo"]').inputValue(), 'anzianita');
+        assert.equal(await ricerca.inputValue(), 'Libro');
+        await filtro.locator('[data-campo="tipo"]').selectOption('vendita');
+        await filtro.locator('[data-campo="fascia"]').selectOption('0-89');
+        assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto']);
+
+        await cruscotto();
+        const tempi = grafico('Tempi di vendita delle copie cedute');
+        const breve = tempi.locator('[data-fascia="0-89"]');
+        assert.equal(await breve.locator('strong').textContent(), '1');
+        await breve.click();
+        assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto']);
+        await cruscotto();
+        const ignota = tempi.locator('[data-fascia="senza-cessione"]');
+        assert.equal(await ignota.locator('strong').textContent(), '1');
+        await ignota.click();
+        assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto senza data']);
+        await filtro.getByRole('button', { name: 'Cancella filtro Magazzino' }).click();
+        assert.equal(await libri.count(), copie.length);
+        assert.equal(await ricerca.inputValue(), 'Libro');
+        assert.equal(await pagina.evaluate(() => window.letture), 1);
+        assert.deepEqual(await pagina.evaluate(() => window.scritture), []);
+        assert.deepEqual(richiesteEsterne, []);
+        assert.deepEqual(errori, []);
+        console.log('PASS Magazzino Chromium: indicatori, confronti, grafici, filtri, ordinamento, navigazione e viewport 1280/390/320 px. Una lettura simulata, zero scritture.');
+    } finally {
+        await browser.close();
+    }
+}
+
+verificaMagazzino().catch(errore => { console.error(errore); process.exitCode = 1; });

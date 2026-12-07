@@ -627,3 +627,18 @@ footer {
 .barra-valore { position: absolute; left: 50%; }
 .barra-valore.negativa { left: auto; right: 50%; }
 .grafico-economico select { width: 100%; min-height: 44px; margin: 8px 0; font: inherit; }
+
+#indicatori-magazzino { margin-bottom: 20px; }
+#indicatori-magazzino article > strong { display: block; font-size: 1.5rem; margin-top: 12px; }
+.fasce-magazzino { margin-top: 16px; }
+.riga-magazzino:disabled { cursor: default; }
+.pista-magazzino { display: block; height: 12px; background: #edf0f2; }
+.pista-magazzino::before {
+    content: ''; display: block; height: 100%; width: var(--larghezza-fascia); background: var(--colore-fascia);
+}
+.campione-magazzino { width: 18px; height: 12px; border-radius: 2px; background: var(--colore-fascia); }
+.anello-magazzino {
+    display: grid; place-items: center; width: min(100%, 144px); aspect-ratio: 1;
+    border-radius: 50%; margin: 16px auto;
+}
+.anello-magazzino::after { content: ''; width: 56%; aspect-ratio: 1; background: #fff; border-radius: 50%; }

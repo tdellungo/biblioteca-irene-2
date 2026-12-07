@@ -1,5 +1,6 @@
 // Navigazione e selezione del periodo; nessun accesso diretto a Firestore.
 import { aggiornaEconomia } from "./economia.mjs";
+import { aggiornaMagazzino } from './magazzino.mjs';
 import { oggiRoma } from './dati-commerciali.mjs';
 
 const viste = document.querySelectorAll('[data-vista]');
@@ -49,7 +50,13 @@ function aggiornaControlli() {
         : 'Completa il periodo con valori validi e una data finale non precedente a quella iniziale. Nessun filtro applicato.';
 }
 form.addEventListener('submit', evento => evento.preventDefault());
-form.addEventListener('input', () => { aggiornaControlli(); aggiornaEconomia(); });
-form.addEventListener('change', () => { aggiornaControlli(); aggiornaEconomia(); });
+function aggiornaAnalisi() {
+    aggiornaControlli();
+    aggiornaEconomia();
+    aggiornaMagazzino();
+}
+form.addEventListener('input', aggiornaAnalisi);
+form.addEventListener('change', aggiornaAnalisi);
 
 aggiornaEconomia();
+aggiornaMagazzino();

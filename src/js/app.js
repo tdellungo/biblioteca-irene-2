@@ -1,6 +1,6 @@
 import { corrisponde } from "./motore-economico.mjs";
 import { apriNuovaCopia } from "./nuova-copia.mjs";
-import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData } from "./dati-commerciali.mjs";
+import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale } from "./dati-commerciali.mjs";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
 import {
     getFirestore,
@@ -318,9 +318,16 @@ function mostraLibri() {
             .toLowerCase();
 
 
-        return passaFiltro && testo.includes(ricerca) && corrisponde(libro, filtroEconomico);
+        return passaFiltro && testo.includes(ricerca) && (filtroEconomico?.posizioni
+            ? filtroEconomico.posizioni.has(libro.id)
+            : corrisponde(libro, filtroEconomico));
     });
 
+
+    if (filtroEconomico?.ordina) {
+        const posizioni = filtroEconomico.posizioni;
+        filtrati.sort((a, b) => posizioni.get(a.id) - posizioni.get(b.id));
+    }
 
     if (!filtrati.length) {
 
@@ -413,34 +420,7 @@ function mostraLibri() {
     if (overlay) {
         overlay.remove();
     }
-};function trovaCopieComparabili(libro) {
-
-    if (!libro.isbn) {
-        return [];
-    }
-
-    return libri.filter(copia => {
-
-        if (copia.id === libro.id) {
-            return false;
-        }
-
-        if (copia.isbn !== libro.isbn) {
-            return false;
-        }
-
-        if ((copia.anno || "") !== (libro.anno || "")) {
-            return false;
-        }
-
-        if ((copia.editore || "").trim().toLowerCase() !==
-            (libro.editore || "").trim().toLowerCase()) {
-            return false;
-        }
-
-        return true;
-    });
-}
+};
 // Un solo pannello della copia attivo; gli altri dialoghi restano indipendenti.
 function chiudiFinestreCopia() {
     document.querySelectorAll('#scheda-copia, #modifica-copia').forEach(finestra => finestra.remove());
@@ -476,69 +456,8 @@ window.mostraScheda = function(id) {
 // ===== STORICO COMMERCIALE =====
 
 
-    const copieComparabili = trovaCopieComparabili(libro);
-
-
-const venditeComparabili =
-    copieComparabili.filter(l =>
-        l.stato === "ceduto" &&
-        parseFloat(l.prezzoCessione) > 0
-    );
-
-
-const prezziStorici =
-    venditeComparabili.map(l =>
-        parseFloat(l.prezzoCessione)
-    );
-
-
-// Calcolo della moda
-let valoreStorico = null;
-
-if (prezziStorici.length >= 2) {
-
-    const frequenze = {};
-
-    prezziStorici.forEach(prezzo => {
-
-        const chiave = prezzo.toFixed(2);
-
-        frequenze[chiave] =
-            (frequenze[chiave] || 0) + 1;
-
-    });
-
-
-    const massimo = Math.max(
-        ...Object.values(frequenze)
-    );
-
-
-    const mode = Object.entries(frequenze)
-        .filter(([prezzo, frequenza]) =>
-            frequenza === massimo
-        )
-        .map(([prezzo]) =>
-            parseFloat(prezzo)
-        );
-
-
-    // Se c'è una sola moda
-    if (mode.length === 1) {
-        valoreStorico = mode[0];
-    }
-}
-// Stima manuale inserita dall'utente
-const stimaManuale =
-    importo(libro.stimaValore);
-
-
-// Valore da utilizzare come base
-const valoreBase =
-    valoreStorico !== null
-        ? valoreStorico
-        : stimaManuale;
-
+    const { storico: valoreStorico, manuale: stimaManuale, valore: valoreBase, comparabili } =
+        stimaCommerciale(libro, indicizzaVenditeComparabili(libri));
 
 // Prezzo suggerito: valore base + 2 euro
 const prezzoSuggerito =
@@ -551,8 +470,8 @@ if (valoreStorico !== null) {
 
     spiegazioneValore = `
         <div class="valore-spiegazione">
-            📊 Basato su ${venditeComparabili.length}
-            ${venditeComparabili.length === 1 ? "vendita comparabile" : "vendite comparabili"}.
+            📊 Basato su ${comparabili}
+            ${comparabili === 1 ? "vendita comparabile" : "vendite comparabili"}.
         </div>
     `;
 

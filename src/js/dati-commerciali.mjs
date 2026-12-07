@@ -85,3 +85,42 @@ export function descriviData(dato) {
     const [anno, mese, giorno] = dato.data.split('-');
     return `${giorno}/${mese}/${anno}${dato.convenzionale ? ' (convenzionale, da creato)' : ' (effettiva)'}`;
 }
+
+function chiaveComparabili(copia) {
+    if (!copia.isbn) return null;
+    return JSON.stringify([copia.isbn, copia.anno || '', (copia.editore || '').trim().toLowerCase()]);
+}
+
+export function indicizzaVenditeComparabili(copie, oggi = oggiRoma()) {
+    const indice = new Map();
+    for (const copia of copie) {
+        if (copia.stato !== 'ceduto') continue;
+        const prezzo = importo(copia.prezzoCessione);
+        const cessione = dataCatalogo(copia.dataCessione);
+        const chiave = chiaveComparabili(copia);
+        if (chiave === null || prezzo === null || prezzo <= 0 || (cessione && cessione > oggi)) continue;
+        if (!indice.has(chiave)) indice.set(chiave, []);
+        indice.get(chiave).push({ id: copia.id, prezzo: prezzo.toFixed(2) });
+    }
+    return indice;
+}
+
+export function stimaCommerciale(copia, indice) {
+    const comparabili = (indice.get(chiaveComparabili(copia)) ?? []).filter(vendita => vendita.id !== copia.id);
+    const frequenze = new Map();
+    for (const { prezzo } of comparabili) frequenze.set(prezzo, (frequenze.get(prezzo) ?? 0) + 1);
+    let massimo = 1;
+    let storico = null;
+    for (const [prezzo, frequenza] of frequenze) {
+        if (frequenza > massimo) {
+            storico = Number(prezzo);
+            massimo = frequenza;
+        } else if (frequenza === massimo) {
+            storico = null;
+        }
+    }
+
+    const importoManuale = importo(copia.stimaValore);
+    const manuale = importoManuale !== null && importoManuale >= 0 ? importoManuale : null;
+    return { storico, manuale, valore: storico ?? manuale, comparabili: comparabili.length };
+}

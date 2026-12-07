@@ -118,7 +118,7 @@
         </div>
         <section id="vista-cruscotto" class="cruscotto" hidden aria-labelledby="titolo-cruscotto">
             <h2 id="titolo-cruscotto" tabindex="-1">Cruscotto</h2>
-            <p>Economia utilizza le copie caricate dal catalogo. Magazzino e Opportunità restano in preparazione.</p>
+            <p>Economia e Magazzino utilizzano le copie caricate dal catalogo.</p>
             <nav class="cruscotto-nav" aria-label="Sezioni del cruscotto">
                 <button type="button" data-pannello="economia" aria-controls="pannello-economia" aria-pressed="true">Economia</button>
                 <button type="button" data-pannello="magazzino" aria-controls="pannello-magazzino" aria-pressed="false">Magazzino</button>
@@ -155,23 +155,9 @@
             </section>
             <section id="pannello-magazzino" class="cruscotto-pannello" aria-labelledby="titolo-magazzino" hidden>
                 <h3 id="titolo-magazzino">Magazzino</h3>
-                <div class="cruscotto-griglia">
-                    <article class="cruscotto-card" aria-labelledby="grafico-magazzino-0">
-                        <h4 id="grafico-magazzino-0">Capitale immobilizzato</h4>
-                        <p>Costo delle copie ancora possedute.</p>
-                        <div class="grafico-futuro"><span>Grafico non ancora disponibile</span></div>
-                    </article>
-                    <article class="cruscotto-card" aria-labelledby="grafico-magazzino-1">
-                        <h4 id="grafico-magazzino-1">Anzianità delle copie</h4>
-                        <p>Distribuzione delle giacenze per durata.</p>
-                        <div class="grafico-futuro"><span>Grafico non ancora disponibile</span></div>
-                    </article>
-                    <article class="cruscotto-card" aria-labelledby="grafico-magazzino-2">
-                        <h4 id="grafico-magazzino-2">Tempi di vendita</h4>
-                        <p>Tempi effettivi delle vendite con date documentate.</p>
-                        <div class="grafico-futuro"><span>Grafico non ancora disponibile</span></div>
-                    </article>
-                </div>
+                <p id="copertura-magazzino" role="status">In attesa dei dati del catalogo.</p>
+                <div id="indicatori-magazzino" class="cruscotto-griglia"></div>
+                <div id="grafici-magazzino" class="cruscotto-griglia"></div>
             </section>
             <section id="pannello-opportunita" class="cruscotto-pannello" aria-labelledby="titolo-opportunita" hidden>
                 <h3 id="titolo-opportunita">Opportunità</h3>
