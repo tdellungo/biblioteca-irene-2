@@ -79,7 +79,7 @@ async function verificaEditor() {
             }
             if (url.hostname === 'irenus.test') {
                 if (url.pathname === '/errore.jpg') return route.fulfill({ status: 404 });
-                if (url.pathname === '/copertina.svg') {
+                if (['/copertina.svg', '/concorrente.svg'].includes(url.pathname)) {
                     return route.fulfill({ contentType: 'image/svg+xml', body:
                         '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="64"><rect width="48" height="64" fill="#335c81"/></svg>' });
                 }
@@ -225,9 +225,98 @@ async function verificaEditor() {
         await chiudi();
         await apri('Copia da completare');
         assert.equal(await scheda.locator('.scheda-cover img').getAttribute('src'), bozza);
+        await chiudi();
+        await apri('Copia con copertina');
+        const comando = scheda.getByRole('button', { name: 'Sostituisci copertina' });
+        const sostituzione = scheda.getByRole('region', { name: 'Sostituisci copertina' });
+        const ingresso = sostituzione.getByLabel('Scegli una foto');
+        const annullaSostituzione = sostituzione.getByRole('button', { name: 'Annulla' });
+        const salvaSostituzione = sostituzione.getByRole('button', { name: 'Salva copertina' });
+        const attuale = scheda.locator('.scheda-cover img');
+        const nuova = sostituzione.getByAltText('Anteprima della nuova copertina');
+        const originale = 'http://irenus.test/copertina.svg';
+        await comando.press('Enter');
+        assert(await ingresso.evaluate(el => el === document.activeElement));
+        assert.equal(await attuale.getAttribute('src'), originale);
+        assert.equal(await nuova.isVisible(), false);
+        await ingresso.setInputFiles({ name: 'invalida.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('non è un’immagine') });
+        await sostituzione.getByText(/Formato non riconosciuto/).waitFor();
+        assert.equal(await attuale.getAttribute('src'), originale);
+        assert.equal(await salvaSostituzione.isVisible(), false);
+        await ingresso.setInputFiles(foto);
+        await nuova.waitFor();
+        assert.equal(await ingresso.inputValue(), '');
+        const confronto = sostituzione.locator('.editor-copertina-confronto');
+        assert.deepEqual(await confronto.locator('figcaption').allTextContents(), ['Copertina attuale', 'Nuova copertina']);
+        assert.equal(await confronto.locator('.scheda-cover img').getAttribute('src'), originale);
+        assert.equal(await scheda.locator('.scheda-cover img').count(), 1);
+        assert.equal(await riga('Copia con copertina').locator('.libro-miniatura img').getAttribute('src'), originale);
+        for (const width of [320, 390]) {
+            await pagina.setViewportSize({ width, height: 850 });
+            assert(await scheda.evaluate(el => el.scrollWidth <= el.clientWidth), `Overflow confronto a ${width}px`);
+            const immagini = await confronto.locator('img').evaluateAll(nodi => nodi.map(nodo => nodo.getBoundingClientRect().x));
+            assert(immagini[1] > immagini[0]);
+        }
+        if (process.env.IRENUS_DEMO_DIR) {
+            await confronto.evaluate(el => el.scrollIntoView({ block: 'center' }));
+            await pagina.screenshot({ path: path.join(process.env.IRENUS_DEMO_DIR, 'sostituisci-copertina-390.png') });
+        }
+        await annullaSostituzione.press('Enter');
+        assert(await comando.evaluate(el => el === document.activeElement));
+        assert.equal(await sostituzione.count(), 0);
+        assert.equal(await attuale.getAttribute('src'), originale);
+        assert.deepEqual(await pagina.evaluate(() => window.tentativi), []);
+
+        await comando.press('Enter');
+        assert.equal(await ingresso.inputValue(), '');
+        assert.equal(await nuova.isVisible(), false);
+        await ingresso.setInputFiles(foto);
+        await nuova.waitFor();
+        const proposta = await nuova.getAttribute('src');
+        await chiudi();
+        await apri('Copia da completare');
+        assert.equal(await sostituzione.count(), 0);
+        await chiudi();
+        await apri('Copia con copertina');
+        await nuova.waitFor();
+        assert.equal(await nuova.getAttribute('src'), proposta);
+        assert.equal(await attuale.getAttribute('src'), originale);
+        await salvaSostituzione.click();
+        await sostituzione.getByText(/Salvataggio non riuscito/).waitFor();
+        assert.equal(await nuova.getAttribute('src'), proposta);
+        assert.equal(await attuale.getAttribute('src'), originale);
+        await salvaSostituzione.click();
+        await pagina.waitForFunction(() => typeof window.sbloccaSalvataggio === 'function');
+        await pagina.evaluate(() => window.sbloccaSalvataggio());
+        await comando.waitFor();
+        assert(await comando.evaluate(el => el === document.activeElement));
+        assert.equal(await attuale.getAttribute('src'), proposta);
+        assert.equal(await riga('Copia con copertina').locator('.libro-miniatura img').getAttribute('src'), proposta);
+        assert.equal(await riga('Copia con errore').locator('.libro-miniatura img').getAttribute('src'), originale);
+        assert.deepEqual(await pagina.evaluate(() => window.scritture), [
+            { riferimento: ['libri', 'valida'], patch: { cover: proposta } }
+        ]);
+
+        await pagina.reload();
+        await apri('Copia con copertina');
+        await comando.press('Enter');
+        await ingresso.setInputFiles(foto);
+        await nuova.waitFor();
+        await pagina.evaluate(() => { window.coverConcorrente = '/concorrente.svg'; });
+        await salvaSostituzione.click();
+        await sostituzione.getByText(/Ricarica la pagina, riapri la scheda/).waitFor();
+        assert.equal(await nuova.getAttribute('src'), proposta);
+        assert.equal(await attuale.getAttribute('src'), proposta);
+        assert.deepEqual(await pagina.evaluate(() => ({
+            scritture: window.scritture,
+            cover: JSON.parse(localStorage.getItem('copertine-simulate')).valida.cover
+        })), { scritture: [], cover: '/concorrente.svg' });
+        await pagina.reload();
+        await apri('Copia con copertina');
+        assert.equal(await attuale.getAttribute('src'), 'http://irenus.test/concorrente.svg');
         assert.deepEqual(errori, []);
         assert.deepEqual(richiesteInattese, []);
-        console.log('PASS editor copertina: file nativo, JPEG ridotto senza metadati, annullamento, salvataggio esplicito e retry senza duplicati, patch della sola copia, conflitto senza scritture, persistenza simulata, 320/390 px.');
+        console.log('PASS aggiunta e sostituzione copertina: confronto, focus, annullamento, riapertura, file nativo, JPEG ridotto senza metadati, annullamento, salvataggio esplicito e retry senza duplicati, patch della sola copia, conflitto senza scritture, persistenza simulata, 320/390 px.');
     } finally {
         await browser.close();
     }

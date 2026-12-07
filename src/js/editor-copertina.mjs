@@ -52,19 +52,28 @@ async function preparaFoto(file) {
     }
 }
 
-export function editorCopertina(id, salva, completato) {
-    if (bozze.has(id)) return bozze.get(id);
+export function haBozzaCopertina(id) {
+    return bozze.has(id);
+}
+
+export function editorCopertina(id, salva, completato, opzioni = {}) {
+    if (bozze.has(id)) return bozze.get(id).collega(opzioni);
 
     const pannello = document.createElement('section');
     pannello.className = 'editor-copertina';
-    pannello.setAttribute('aria-label', 'Aggiungi copertina');
     pannello.innerHTML = `
-        <h3>Aggiungi copertina</h3>
+        <h3></h3>
         <label>Scegli una foto <input type="file" accept="image/*"></label>
         <label class="editor-copertina-camera">Scatta una foto
             <input type="file" accept="image/*" capture="environment">
         </label>
-        <img alt="Anteprima della nuova copertina" hidden>
+        <div class="editor-copertina-confronto" hidden>
+            <figure data-attuale hidden><figcaption>Copertina attuale</figcaption></figure>
+            <figure>
+                <figcaption data-nuova hidden>Nuova copertina</figcaption>
+                <img alt="Anteprima della nuova copertina">
+            </figure>
+        </div>
         <p role="status"></p>
         <div class="editor-copertina-azioni">
             <button type="button" data-annulla hidden>Annulla</button>
@@ -73,6 +82,10 @@ export function editorCopertina(id, salva, completato) {
     `;
     const ingressi = pannello.querySelectorAll('input');
     const anteprima = pannello.querySelector('img');
+    const confronto = pannello.querySelector('.editor-copertina-confronto');
+    const attuale = pannello.querySelector('[data-attuale]');
+    const collegamento = { collega };
+    let vista = {};
     const stato = pannello.querySelector('[role="status"]');
     const annulla = pannello.querySelector('[data-annulla]');
     const conferma = pannello.querySelector('[data-salva]');
@@ -81,9 +94,25 @@ export function editorCopertina(id, salva, completato) {
     let decodifica = false;
     let salvataggio = false;
 
+    function collega(nuovaVista) {
+        if (attuale.contains(vista.copertina ?? null)) vista.copertina.remove();
+        vista = nuovaVista;
+        const titolo = vista.copertina ? 'Sostituisci copertina' : 'Aggiungi copertina';
+        pannello.setAttribute('aria-label', titolo);
+        pannello.querySelector('h3').textContent = titolo;
+        pannello.querySelector('[data-nuova]').hidden = !vista.copertina;
+        aggiorna();
+        return pannello;
+    }
+
     function aggiorna() {
-        anteprima.hidden = !bozza;
-        annulla.hidden = !bozza && !decodifica;
+        confronto.hidden = !bozza;
+        attuale.hidden = !vista.copertina;
+        if (vista.copertina) {
+            if (bozza) attuale.append(vista.copertina);
+            else if (attuale.contains(vista.copertina)) vista.ripristina();
+        }
+        annulla.hidden = !vista.esci && !bozza && !decodifica;
         conferma.hidden = !bozza;
         conferma.disabled = decodifica || salvataggio;
         annulla.disabled = salvataggio;
@@ -95,7 +124,7 @@ export function editorCopertina(id, salva, completato) {
             const foto = ingresso.files[0];
             ingresso.value = '';
             if (!foto || salvataggio) return;
-            bozze.set(id, pannello);
+            bozze.set(id, collegamento);
             const corrente = ++selezione;
             decodifica = true;
             stato.textContent = 'Preparazione dell’anteprima…';
@@ -127,7 +156,8 @@ export function editorCopertina(id, salva, completato) {
         anteprima.removeAttribute('src');
         stato.textContent = 'Foto annullata.';
         aggiorna();
-        ingressi[0].focus();
+        if (vista.esci) vista.esci(pannello);
+        else ingressi[0].focus();
     });
 
     conferma.addEventListener('click', async () => {
@@ -152,5 +182,5 @@ export function editorCopertina(id, salva, completato) {
         completato(pannello);
     });
 
-    return pannello;
+    return collega(opzioni);
 }

@@ -738,3 +738,42 @@ footer {
 @media (hover: hover) and (pointer: fine) and (min-width: 701px) {
     .editor-copertina .editor-copertina-camera { display: none; }
 }
+
+.scheda-sostituisci-cover {
+    margin-top: 8px;
+    padding: 6px 10px;
+    min-height: 44px;
+    background: white;
+    color: #243746;
+}
+
+.editor-copertina-confronto {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.editor-copertina-confronto figure {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+}
+
+.editor-copertina-confronto figcaption {
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.editor-copertina-confronto .scheda-cover,
+.editor-copertina-confronto figure > img {
+    width: min(100%, 96px);
+    min-width: 0;
+}
+
+.editor-copertina-confronto .scheda-cover img {
+    display: block;
+    height: 128px;
+}

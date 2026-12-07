@@ -1,4 +1,4 @@
-import { editorCopertina } from "./editor-copertina.mjs";
+import { editorCopertina, haBozzaCopertina } from "./editor-copertina.mjs";
 import { corrisponde } from "./motore-economico.mjs";
 import { apriNuovaCopia } from "./nuova-copia.mjs";
 import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale, suggerisciPrezzo } from "./dati-commerciali.mjs";
@@ -312,7 +312,7 @@ function sorgenteCopertina(valore) {
     }
 }
 
-function aggiungiCopertina(contenitore, sorgente, miniatura = false, suErrore) {
+function aggiungiCopertina(contenitore, sorgente, { miniatura = false, suErrore, suCaricamento } = {}) {
     if (!sorgente) return;
 
     const immagine = document.createElement("img");
@@ -332,6 +332,7 @@ function aggiungiCopertina(contenitore, sorgente, miniatura = false, suErrore) {
             suErrore?.();
         }
     }, { once: true });
+    if (suCaricamento) immagine.addEventListener("load", suCaricamento, { once: true });
     immagine.src = sorgente;
     contenitore.append(immagine);
 }
@@ -466,7 +467,7 @@ function mostraLibri() {
                 </div>
 
         `;
-        aggiungiCopertina(scheda.querySelector(".libro-miniatura"), sorgenteCopertina(libro.cover), true);
+        aggiungiCopertina(scheda.querySelector(".libro-miniatura"), sorgenteCopertina(libro.cover), { miniatura: true });
         schede.append(scheda);
     }
     catalogo.replaceChildren(schede);
@@ -483,7 +484,7 @@ window.chiudiScheda = function() {
 function chiudiFinestreCopia() {
     document.querySelectorAll('#scheda-copia, #modifica-copia').forEach(finestra => finestra.remove());
 }
-window.mostraScheda = function(id) {
+window.mostraScheda = function(id, { focusCopertina = false } = {}) {
 
     const libro = libri.find(libro => libro.id === id);
 
@@ -893,7 +894,9 @@ if (valoreStorico !== null) {
     `;
 
 
-    function mostraEditorCopertina() {
+    const intestazione = scheda.querySelector(".scheda-header");
+
+    function mostraEditorCopertina(opzioni) {
         const coverVista = libro.cover;
         const editor = editorCopertina(id, async cover => {
             const { runTransaction } = await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js");
@@ -910,19 +913,52 @@ if (valoreStorico !== null) {
             return true;
         }, pannello => {
             mostraLibri();
-            if (pannello.isConnected) mostraScheda(id);
-        });
-        scheda.querySelector(".scheda-header").after(editor);
+            if (pannello.isConnected) mostraScheda(id, { focusCopertina: true });
+        }, opzioni);
+        intestazione.after(editor);
+        return editor;
     }
 
     const sorgente = sorgenteCopertina(libro.cover);
     if (sorgente) {
         const copertina = document.createElement("div");
         copertina.className = "scheda-cover";
-        aggiungiCopertina(copertina, sorgente, false, () => {
-            if (scheda.isConnected) mostraEditorCopertina();
+        const sostituisci = document.createElement("button");
+        sostituisci.type = "button";
+        sostituisci.className = "scheda-sostituisci-cover";
+        sostituisci.textContent = "Sostituisci copertina";
+        sostituisci.hidden = true;
+        intestazione.querySelector(".scheda-titolo").append(sostituisci);
+
+        function apriSostituzione(daiFocus) {
+            sostituisci.hidden = true;
+            const editor = mostraEditorCopertina({
+                copertina,
+                ripristina: () => intestazione.prepend(copertina),
+                esci: pannello => {
+                    pannello.remove();
+                    sostituisci.hidden = false;
+                    sostituisci.focus();
+                }
+            });
+            if (daiFocus) editor.querySelector("input").focus();
+        }
+
+        sostituisci.addEventListener("click", () => apriSostituzione(true));
+        aggiungiCopertina(copertina, sorgente, {
+            suErrore: () => {
+                if (scheda.isConnected) mostraEditorCopertina();
+            },
+            suCaricamento: () => {
+                if (!scheda.isConnected) return;
+                if (haBozzaCopertina(id)) apriSostituzione(false);
+                else {
+                    sostituisci.hidden = false;
+                    if (focusCopertina) sostituisci.focus();
+                }
+            }
         });
-        scheda.querySelector(".scheda-header").prepend(copertina);
+        intestazione.prepend(copertina);
     } else {
         mostraEditorCopertina();
     }
