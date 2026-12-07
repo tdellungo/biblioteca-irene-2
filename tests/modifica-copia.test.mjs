@@ -11,7 +11,7 @@ async function applicazione(copia) {
     sorgente = sorgente.replace(/^import[\s\S]*?from\s+"[^"]+";\n/gm, '').replace(/^caricaLibri\(\);$/m, '');
     const scritture = [], elementi = new Map(), overlay = [];
     const elemento = () => ({ value: '', validity: { valid: true },
-        isConnected: true, querySelector: selettore => document.querySelector(selettore),
+        isConnected: true, after() {}, querySelector: selettore => document.querySelector(selettore),
         addEventListener() {}, remove() {}, replaceChildren() {}, classList: { add() {}, remove() {} } });
     const document = {
         addEventListener() {}, dispatchEvent() {},
@@ -24,7 +24,7 @@ async function applicazione(copia) {
         createElement() { const nodo = elemento(); overlay.push(nodo); return nodo; },
         body: { appendChild() {} }
     };
-    const contesto = vm.createContext({ ...comuni, corrisponde, document, console, CustomEvent: class { constructor(nome, dati) { this.detail=dati?.detail; } },
+    const contesto = vm.createContext({ ...comuni, editorCopertina: () => ({}), corrisponde, document, console, CustomEvent: class { constructor(nome, dati) { this.detail=dati?.detail; } },
         initializeApp() {}, getFirestore() {}, collection() {},
         updateDoc: async (riferimento, dati) => scritture.push({ riferimento, dati }),
         addDoc() { throw new Error('Creazione inattesa'); }, doc: (...args) => args,

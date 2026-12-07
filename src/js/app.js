@@ -1,3 +1,4 @@
+import { editorCopertina } from "./editor-copertina.mjs";
 import { corrisponde } from "./motore-economico.mjs";
 import { apriNuovaCopia } from "./nuova-copia.mjs";
 import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale, suggerisciPrezzo } from "./dati-commerciali.mjs";
@@ -311,7 +312,7 @@ function sorgenteCopertina(valore) {
     }
 }
 
-function aggiungiCopertina(contenitore, sorgente, miniatura = false) {
+function aggiungiCopertina(contenitore, sorgente, miniatura = false, suErrore) {
     if (!sorgente) return;
 
     const immagine = document.createElement("img");
@@ -326,7 +327,10 @@ function aggiungiCopertina(contenitore, sorgente, miniatura = false) {
     }
     immagine.addEventListener("error", () => {
         if (miniatura) immagine.remove();
-        else contenitore.remove();
+        else {
+            contenitore.remove();
+            suErrore?.();
+        }
     }, { once: true });
     immagine.src = sorgente;
     contenitore.append(immagine);
@@ -889,12 +893,38 @@ if (valoreStorico !== null) {
     `;
 
 
+    function mostraEditorCopertina() {
+        const coverVista = libro.cover;
+        const editor = editorCopertina(id, async cover => {
+            const { runTransaction } = await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js");
+            const riferimento = doc(db, "libri", id);
+            const salvata = await runTransaction(db, async transazione => {
+                const copia = await transazione.get(riferimento);
+                if (!copia.exists() || !Object.is(copia.data().cover, coverVista)) return false;
+                transazione.update(riferimento, { cover });
+                return true;
+            });
+            if (!salvata) return false;
+            const indice = libri.findIndex(copia => copia.id === id);
+            if (indice !== -1) libri[indice] = { ...libri[indice], cover };
+            return true;
+        }, pannello => {
+            mostraLibri();
+            if (pannello.isConnected) mostraScheda(id);
+        });
+        scheda.querySelector(".scheda-header").after(editor);
+    }
+
     const sorgente = sorgenteCopertina(libro.cover);
     if (sorgente) {
         const copertina = document.createElement("div");
         copertina.className = "scheda-cover";
-        aggiungiCopertina(copertina, sorgente);
+        aggiungiCopertina(copertina, sorgente, false, () => {
+            if (scheda.isConnected) mostraEditorCopertina();
+        });
         scheda.querySelector(".scheda-header").prepend(copertina);
+    } else {
+        mostraEditorCopertina();
     }
 
     document.body.appendChild(scheda);

@@ -699,3 +699,42 @@ footer {
 }
 .pagine-opportunita { display: flex; flex-wrap: wrap; gap: 8px; }
 .pagine-opportunita button { min-height: 44px; padding: 6px 10px; }
+
+.scheda .editor-copertina {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    margin-bottom: 20px;
+    border: 1px solid #d7dce1;
+    border-radius: 8px;
+    background: #f6f8fa;
+}
+
+.scheda .editor-copertina h3,
+.editor-copertina p { margin: 0; }
+
+.editor-copertina p:empty { display: none; }
+
+.editor-copertina label { display: grid; gap: 4px; }
+
+.editor-copertina input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.editor-copertina img {
+    width: 96px;
+    height: 128px;
+    object-fit: contain;
+    background: #eef0f2;
+}
+
+.editor-copertina-azioni { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor-copertina-azioni button { min-height: 44px; }
+.editor-copertina [data-salva] { background: #222; color: white; }
+.editor-copertina button:disabled { opacity: .6; }
+
+@media (hover: hover) and (pointer: fine) and (min-width: 701px) {
+    .editor-copertina .editor-copertina-camera { display: none; }
+}
