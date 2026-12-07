@@ -285,6 +285,53 @@ function aggiornaStatistiche() {
 }
 
 
+function sorgenteCopertina(valore) {
+    if (typeof valore !== "string") return null;
+    const sorgente = valore.trim();
+    if (!sorgente || /[\x00-\x1f\x7f\\]/.test(sorgente)) return null;
+
+    // Le copertine possono essere riferimenti Web oppure immagini raster incorporate.
+    if (/^data:/i.test(sorgente)) {
+        const dati = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon);base64,([a-z0-9+/]+={0,2})$/i.exec(sorgente);
+        return dati && dati[1].replace(/=+$/, "").length % 4 !== 1 &&
+            (!dati[1].includes("=") || dati[1].length % 4 === 0) ? sorgente : null;
+    }
+
+    const assoluta = /^https?:\/\//i.test(sorgente);
+    const relativa = !/^[a-z][a-z0-9+.-]*:/i.test(sorgente) &&
+        /[/.]/.test(sorgente.split(/[?#]/, 1)[0]) && !/^[?#]/.test(sorgente);
+    if (!assoluta && !relativa) return null;
+
+    try {
+        const url = new URL(sorgente, document.baseURI);
+        return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+            ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+function aggiungiCopertina(contenitore, sorgente, miniatura = false) {
+    if (!sorgente) return;
+
+    const immagine = document.createElement("img");
+    immagine.alt = "";
+    immagine.referrerPolicy = "no-referrer";
+    if (miniatura) {
+        immagine.loading = "lazy";
+        immagine.decoding = "async";
+        immagine.width = 48;
+        immagine.height = 64;
+        immagine.addEventListener("load", () => immagine.classList.add("caricata"), { once: true });
+    }
+    immagine.addEventListener("error", () => {
+        if (miniatura) immagine.remove();
+        else contenitore.remove();
+    }, { once: true });
+    immagine.src = sorgente;
+    contenitore.append(immagine);
+}
+
 function mostraLibri() {
 
     const catalogo = document.querySelector(".catalogo");
@@ -342,7 +389,8 @@ function mostraLibri() {
     }
 
 
-    catalogo.innerHTML = filtrati.map(libro => {
+    const schede = document.createDocumentFragment();
+    for (const libro of filtrati) {
 
         const stato = libro.stato || "collezione";
 
@@ -359,9 +407,11 @@ function mostraLibri() {
         }
 
 
-        return `
-            <article class="libro">
-
+        const scheda = document.createElement("article");
+        scheda.className = "libro";
+        scheda.innerHTML = `
+            <div class="libro-intestazione">
+                <div class="libro-miniatura" aria-hidden="true"></div>
                 <div class="libro-info">
 
                     <h3>
@@ -386,6 +436,7 @@ function mostraLibri() {
                     </div>
 
                 </div>
+            </div>
 
 
                 <div class="libro-commerciale">
@@ -410,11 +461,14 @@ function mostraLibri() {
 
                 </div>
 
-            </article>
         `;
+        aggiungiCopertina(scheda.querySelector(".libro-miniatura"), sorgenteCopertina(libro.cover), true);
+        schede.append(scheda);
+    }
+    catalogo.replaceChildren(schede);
+}
 
-    }).join("");
-}window.chiudiScheda = function() {
+window.chiudiScheda = function() {
     const overlay = document.querySelector("#scheda-copia");
 
     if (overlay) {
@@ -512,19 +566,6 @@ if (valoreStorico !== null) {
 
 
             <div class="scheda-header">
-
-                ${
-                    libro.cover
-                        ? `
-                            <div class="scheda-cover">
-                                <img
-                                    src="${libro.cover}"
-                                    alt=""
-                                    onerror="this.parentElement.style.display='none'">
-                            </div>
-                        `
-                        : ""
-                }
 
                 <div class="scheda-titolo">
 
@@ -847,6 +888,14 @@ if (valoreStorico !== null) {
         </div>
     `;
 
+
+    const sorgente = sorgenteCopertina(libro.cover);
+    if (sorgente) {
+        const copertina = document.createElement("div");
+        copertina.className = "scheda-cover";
+        aggiungiCopertina(copertina, sorgente);
+        scheda.querySelector(".scheda-header").prepend(copertina);
+    }
 
     document.body.appendChild(scheda);
 };

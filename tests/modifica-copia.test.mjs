@@ -12,7 +12,7 @@ async function applicazione(copia) {
     const scritture = [], elementi = new Map(), overlay = [];
     const elemento = () => ({ value: '', validity: { valid: true },
         isConnected: true, querySelector: selettore => document.querySelector(selettore),
-        addEventListener() {}, remove() {}, classList: { add() {}, remove() {} } });
+        addEventListener() {}, remove() {}, replaceChildren() {}, classList: { add() {}, remove() {} } });
     const document = {
         addEventListener() {}, dispatchEvent() {},
         querySelector(selettore) {
@@ -20,6 +20,7 @@ async function applicazione(copia) {
             return elementi.get(selettore);
         },
         querySelectorAll() { return []; },
+        createDocumentFragment() { return { append() {} }; },
         createElement() { const nodo = elemento(); overlay.push(nodo); return nodo; },
         body: { appendChild() {} }
     };
