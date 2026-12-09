@@ -777,3 +777,7 @@ footer {
     display: block;
     height: 128px;
 }
+
+#file-verifica-backup { max-width: 100%; }
+#stato-backup { overflow-wrap: anywhere; }
+#stato-backup:empty { display: none; }

@@ -150,57 +150,51 @@ casiConVendite.forEach(([isbn, copie]) => {
 }
 
 
-// TASK 7A — Esportazione manuale dei dati della collezione "libri".
-// Operazione di sola lettura: non scrive su Firestore.
-async function esportaCatalogoJSON() {
-    const pulsante = document.querySelector("#btn-esporta-catalogo");
-    if (pulsante?.disabled) return;
-    const testoOriginale = pulsante?.textContent;
-    if (pulsante) {
-        pulsante.disabled = true;
-        pulsante.textContent = "Esportazione in corso...";
-    }
+// Il backup è in sola lettura. L'autorizzazione futura va applicata anche nelle regole Firestore.
+async function esportaCatalogoJSON(evento) {
+    const pulsante = evento.currentTarget;
+    const stato = document.querySelector("#stato-backup");
+    pulsante.disabled = true;
+    stato.textContent = "Lettura integrale della collezione libri…";
     try {
-        // Lettura diretta della collezione, senza dipendere da filtri o ricerche UI.
-        const snapshot = await getDocs(libriCol);
-        const documenti = snapshot.docs.map(documento => ({
-            id: documento.id,
-            dati: documento.data()
-        }));
-        const esportazione = {
-            formato: "irenus-catalogo-json-v1",
-            progetto: firebaseConfig.projectId,
-            collezione: "libri",
-            esportatoIl: new Date().toISOString(),
-            numeroDocumenti: documenti.length,
-            nota: "Esportazione dei dati applicativi. Non include i metadati Firestore createTime/updateTime, le regole di sicurezza o gli indici.",
-            documenti
-        };
-        const contenuto = JSON.stringify(esportazione, null, 2);
-        const blob = new Blob([contenuto], { type: "application/json;charset=utf-8" });
+        const { leggiBackupLibri, serializzaBackup } = await import("./backup-libri.mjs");
+        const backup = await leggiBackupLibri({ progetto: firebaseConfig.projectId, chiaveApi: firebaseConfig.apiKey });
+        const blob = new Blob([serializzaBackup(backup)], { type: "application/json;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        const data = new Date();
-        const nomeData = [data.getFullYear(), String(data.getMonth() + 1).padStart(2, "0"), String(data.getDate()).padStart(2, "0")].join("-");
         link.href = url;
-        link.download = `irenus-catalogo-${nomeData}.json`;
-        document.body.appendChild(link);
+        link.download = `irenus-backup-${backup.esportatoIl.replace(/[:.]/g, "-")}.json`;
+        document.body.append(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
-        console.info(`IRENUS: esportati ${documenti.length} documenti (sola lettura).`);
-        alert(`Esportazione avviata: ${documenti.length} documenti. Verifica che il file JSON sia stato salvato sul Mac.`);
+        stato.textContent = `Download avviato: ${backup.numeroDocumenti} documenti. Seleziona il file scaricato per verificarlo.`;
     } catch (errore) {
-        console.error("Errore esportazione catalogo:", errore);
-        alert("Esportazione non riuscita. Il database non è stato modificato. Controlla la console di Safari.");
+        stato.textContent = `Backup non riuscito: ${errore.message}`;
     } finally {
-        if (pulsante) {
-            pulsante.disabled = false;
-            pulsante.textContent = testoOriginale;
-        }
+        pulsante.disabled = false;
     }
 }
+
 document.querySelector("#btn-esporta-catalogo")?.addEventListener("click", esportaCatalogoJSON);
+document.querySelector("#file-verifica-backup")?.addEventListener("change", async evento => {
+    const input = evento.currentTarget;
+    const file = input.files[0];
+    if (!file) return;
+    const stato = document.querySelector("#stato-backup");
+    input.disabled = true;
+    stato.textContent = "Verifica locale del file…";
+    try {
+        const { verificaBackup } = await import("./backup-libri.mjs");
+        const { numeroDocumenti, progetto, lettoIl } = await verificaBackup(await file.text());
+        stato.textContent = `Backup integro: ${numeroDocumenti} documenti da ${progetto}, letti il ${lettoIl}.`;
+    } catch (errore) {
+        stato.textContent = `Verifica non riuscita: ${errore.message}`;
+    } finally {
+        input.value = "";
+        input.disabled = false;
+    }
+});
 
 // TASK 7A — Diagnostica economica di sola lettura.
 // Non deduce date mancanti e non scrive su Firestore.
