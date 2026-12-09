@@ -55,8 +55,16 @@ async function verificaAccesso() {
         const logo = pagina.locator('.identita-sito img');
         await pagina.goto('http://localhost:3000/prefisso/');
         await stato.getByText(/amministratore non configurato/).waitFor();
-        assert.equal(await logo.evaluate(img => img.naturalWidth), 32);
+        assert.equal(await logo.evaluate(img => img.naturalWidth), 96);
         assert.equal(await logo.getAttribute('alt'), '');
+        assert.equal(await logo.getAttribute('src'), './src/img/gatto-testata.png');
+        for (const [width, lato] of [[320, 48], [390, 48], [1280, 58]]) {
+            await pagina.setViewportSize({ width, height: 850 });
+            const { width: w, height: h } = await logo.boundingBox();
+            assert.deepEqual([w, h], [lato, lato]);
+            assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
+        await pagina.setViewportSize({ width: 390, height: 850 });
         assert.equal(authRichiesto, 0);
         assert.equal(await area.isVisible(), false);
         assert.deepEqual(letture, []);
@@ -118,7 +126,7 @@ async function verificaAccesso() {
             return route.fulfill({ contentType, body: await fs.readFile(path.join(__dirname, '..', file)) });
         });
         await statica.goto('http://localhost:3000/');
-        assert.equal(await statica.locator('.identita-sito img').evaluate(img => img.naturalWidth), 32);
+        assert.equal(await statica.locator('.identita-sito img').evaluate(img => img.naturalWidth), 96);
         assert.equal(await statica.locator('#area-riservata').isVisible(), false);
         await statica.getByText(/Servizio di accesso non disponibile/).waitFor();
         console.log('PASS accesso: configurazione assente, anonimo, estraneo, provider errato, login Google simulato, pulizia e logout durante la lettura, logo statico.');

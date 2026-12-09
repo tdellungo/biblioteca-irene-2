@@ -789,7 +789,18 @@ footer {
     gap: 12px;
 }
 
-.identita-sito img { flex: 0 0 32px; }
+.identita-sito img {
+    width: 58px;
+    height: 58px;
+    flex: none;
+}
+
+@media (max-width: 700px) {
+    .identita-sito img {
+        width: 48px;
+        height: 48px;
+    }
+}
 .identita-sito h1 { margin-top: 0; }
 
 .accesso-riservato {

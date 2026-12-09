@@ -50,8 +50,8 @@ async function verificaCopertine() {
                 `;
                 return route.fulfill({ body, contentType: 'text/javascript' });
             }
-            if (url.hostname === 'irenus.test' && url.pathname === '/favicon.png') {
-                return route.fulfill({ contentType: 'image/png', body: await fs.readFile(path.join(radice, 'favicon.png')) });
+            if (url.hostname === 'irenus.test' && ['/favicon.png', '/src/img/gatto-testata.png'].includes(url.pathname)) {
+                return route.fulfill({ contentType: 'image/png', body: await fs.readFile(path.join(radice, url.pathname.slice(1))) });
             }
             if (route.request().resourceType() === 'image') {
                 richieste.push({ url: url.href, referer: (await route.request().allHeaders()).referer });
