@@ -1,3 +1,4 @@
+const { intercettaAccesso } = require('./accesso-mock.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -11,12 +12,13 @@ async function verificaDownload() {
         let queryBackup = 0;
         const lettura = '2026-12-09T10:00:00.123456Z';
         await pagina.route('**/*', async route => {
+            if (await intercettaAccesso(route)) return;
             const req = route.request();
             const url = new URL(req.url());
             if (url.hostname === 'localhost') {
                 const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
                 const contentType = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : 'text/javascript';
-                if (file === 'favicon.png') return route.abort();
+                if (file === 'favicon.png') return route.fulfill({ contentType: 'image/png', body: await fs.readFile(path.join(__dirname, '..', file)) });
                 return route.fulfill({ contentType, body: await fs.readFile(path.join(__dirname, '..', file)) });
             }
             if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('/firebase-app.js')) {
@@ -26,7 +28,7 @@ async function verificaDownload() {
                 return route.fulfill({ contentType: 'text/javascript', body: `
                     export const getFirestore = () => ({});
                     export const collection = () => ({});
-                    export const getDocs = async () => ({ docs: [] });
+                    export const getDocsFromServer = async () => ({ docs: [] });
                     export const doc = () => {};
                     export const addDoc = () => { throw Error('Scrittura inattesa'); };
                     export const updateDoc = addDoc;
@@ -34,6 +36,7 @@ async function verificaDownload() {
             }
             if (url.hostname === 'firestore.googleapis.com' && url.pathname.endsWith('/documents:runQuery')) {
                 assert.equal(req.method(), 'POST');
+                assert.equal(req.headers().authorization, 'Bearer token-simulato-amministratore-simulato');
                 assert.deepEqual(req.postDataJSON(), { structuredQuery: { from: [{ collectionId: 'libri' }] } });
                 queryBackup++;
                 const radice = url.pathname.slice(4, -':runQuery'.length);

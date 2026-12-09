@@ -1,3 +1,4 @@
+const { intercettaAccesso } = require('./accesso-mock.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -27,6 +28,7 @@ async function verificaCopertine() {
         const inattese = [];
         pagina.on('pageerror', errore => errori.push(errore.message));
         await pagina.route('**/*', async route => {
+            if (await intercettaAccesso(route)) return;
             const url = new URL(route.request().url());
             if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('firebase-app.js')) {
                 return route.fulfill({ body: 'export const initializeApp = () => ({});', contentType: 'text/javascript' });
@@ -37,7 +39,7 @@ async function verificaCopertine() {
                     window.letture = 0;
                     export const getFirestore = () => ({});
                     export const collection = () => ({});
-                    export const getDocs = async () => {
+                    export const getDocsFromServer = async () => {
                         window.letture++;
                         const copie = ${JSON.stringify(copie)};
                         return { docs: copie.map(({id, ...dati}) => ({id, data: () => dati})) };
@@ -47,6 +49,9 @@ async function verificaCopertine() {
                     export const addDoc = (...args) => window.scritture.push(args);
                 `;
                 return route.fulfill({ body, contentType: 'text/javascript' });
+            }
+            if (url.hostname === 'irenus.test' && url.pathname === '/favicon.png') {
+                return route.fulfill({ contentType: 'image/png', body: await fs.readFile(path.join(radice, 'favicon.png')) });
             }
             if (route.request().resourceType() === 'image') {
                 richieste.push({ url: url.href, referer: (await route.request().allHeaders()).referer });

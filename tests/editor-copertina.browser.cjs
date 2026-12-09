@@ -1,3 +1,4 @@
+const { intercettaAccesso } = require('./accesso-mock.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -19,6 +20,7 @@ async function verificaEditor() {
         const richiesteInattese = [];
         pagina.on('pageerror', errore => errori.push(errore.message));
         await pagina.route('**/*', async route => {
+            if (await intercettaAccesso(route)) return;
             const url = new URL(route.request().url());
             if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('firebase-app.js')) {
                 return route.fulfill({ body: 'export const initializeApp = () => ({});', contentType: 'text/javascript' });
@@ -32,7 +34,7 @@ async function verificaEditor() {
                     export const getFirestore = () => ({});
                     export const collection = () => ({});
                     export const doc = (...args) => args.slice(1);
-                    export const getDocs = async () => {
+                    export const getDocsFromServer = async () => {
                         window.letture++;
                         const salvate = JSON.parse(localStorage.getItem('copertine-simulate') || '{}');
                         return { docs: copie.map(({ id, ...dati }) => ({

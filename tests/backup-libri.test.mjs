@@ -12,10 +12,10 @@ const fields = JSON.parse(`{"__proto__":{"stringValue":"campo"}, "intero":{"inte
     {"geoPointValue":{"latitude":1,"longitude":2}},{"referenceValue":"${name}"}]}},
     "vuota":{"arrayValue":{}}}`);
 const riga = { readTime, document: { name, fields, createTime: readTime, updateTime: readTime } };
-const leggi = righe => leggiBackupLibri({ progetto, fetcher: async () => ({ ok: true, json: async () => righe }) });
+const leggi = righe => leggiBackupLibri({ progetto, token: 'simulato', fetcher: async () => ({ ok: true, json: async () => righe }) });
 
 test('query integrale e backup tipizzato senza perdita di precisione o campi', async () => {
-    const backup = await leggiBackupLibri({ progetto, fetcher: async (url, opzioni) => {
+    const backup = await leggiBackupLibri({ progetto, token: 'simulato', fetcher: async (url, opzioni) => {
         assert.match(url, /firestore\.googleapis\.com.*documents:runQuery$/);
         assert.equal(opzioni.method, 'POST');
         assert.deepEqual(JSON.parse(opzioni.body), { structuredQuery: { from: [{ collectionId: 'libri' }] } });
@@ -37,4 +37,9 @@ test('verifica rifiuta troncamento, contenuto alterato, ID duplicati e risposte 
     await assert.rejects(() => leggi([{ readTime, document: { ...riga.document, fields: { a: { altro: true } } } }]));
     const vuoto = await leggi([{ readTime }]);
     assert.equal((await verificaBackup(serializzaBackup(vuoto))).numeroDocumenti, 0);
+});
+
+test('senza token il backup non contatta Firestore', async () => {
+    await assert.rejects(() => leggiBackupLibri({ progetto, fetcher: () => assert.fail('Lettura inattesa') }),
+        /accesso amministratore/);
 });

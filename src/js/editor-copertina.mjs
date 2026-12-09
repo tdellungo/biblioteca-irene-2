@@ -52,6 +52,11 @@ async function preparaFoto(file) {
     }
 }
 
+export function cancellaBozzeCopertina() {
+    for (const editor of bozze.values()) editor.azzera();
+    bozze.clear();
+}
+
 export function haBozzaCopertina(id) {
     return bozze.has(id);
 }
@@ -84,7 +89,7 @@ export function editorCopertina(id, salva, completato, opzioni = {}) {
     const anteprima = pannello.querySelector('img');
     const confronto = pannello.querySelector('.editor-copertina-confronto');
     const attuale = pannello.querySelector('[data-attuale]');
-    const collegamento = { collega };
+    const collegamento = { collega, azzera };
     let vista = {};
     const stato = pannello.querySelector('[role="status"]');
     const annulla = pannello.querySelector('[data-annulla]');
@@ -148,12 +153,16 @@ export function editorCopertina(id, salva, completato, opzioni = {}) {
         });
     }
 
-    annulla.addEventListener('click', () => {
+    function azzera() {
         selezione++;
         decodifica = false;
         bozza = null;
-        bozze.delete(id);
         anteprima.removeAttribute('src');
+    }
+
+    annulla.addEventListener('click', () => {
+        azzera();
+        bozze.delete(id);
         stato.textContent = 'Foto annullata.';
         aggiorna();
         if (vista.esci) vista.esci(pannello);
@@ -178,6 +187,7 @@ export function editorCopertina(id, salva, completato, opzioni = {}) {
             aggiorna();
             return;
         }
+        if (bozze.get(id) !== collegamento) return;
         bozze.delete(id);
         completato(pannello);
     });

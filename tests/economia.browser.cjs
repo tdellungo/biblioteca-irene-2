@@ -1,3 +1,4 @@
+const { intercettaAccesso } = require('./accesso-mock.cjs');
 const {chromium}=require('playwright');
 const fs=require('fs/promises');const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -8,6 +9,7 @@ try {
 const c=await b.newContext({timezoneId:'Europe/Rome'});const p=await c.newPage();
 const errors=[];p.on('pageerror',e=>errors.push(e.message));
 await p.route('**/*',async r=>{
+ if (await intercettaAccesso(r)) return;
  const u=new URL(r.request().url());
  if(u.hostname==='irenus.test') {
  const path=u.pathname==='/'?'index.html':u.pathname.slice(1);
@@ -22,7 +24,7 @@ await p.route('**/*',async r=>{
  {id:'c',titolo:'Gratuita',stato:'ceduto',dataAcquisto:'2026-02-12',dataCessione:'2026-02-13',prezzoAcquisto:0,prezzoCessione:10}];
 
  export const getFirestore=()=>({}); export const collection=()=>({});
- export const getDocs=async()=>{window.letture++;return ({docs:copie.map(copia=>({id:copia.id,data:()=>({...copia})}))});};
+ export const getDocsFromServer=async()=>{window.letture++;return ({docs:copie.map(copia=>({id:copia.id,data:()=>({...copia})}))});};
  export const doc=(...args)=>args;
  export const updateDoc=async(ref,dati)=>{window.scritture.push({tipo:'update',ref,dati});};
  export const addDoc=async(ref,dati)=>{window.scritture.push({tipo:'add',dati});await new Promise(r=>setTimeout(r,400));return {id:'nuova'};};`;

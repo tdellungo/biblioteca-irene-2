@@ -70,15 +70,16 @@ function verificaStruttura(dati) {
     }
 }
 
-export async function leggiBackupLibri({ progetto, chiaveApi, token, fetcher = fetch }) {
+export async function leggiBackupLibri({ progetto, chiaveApi, token, signal, fetcher = fetch }) {
     richiedi(typeof progetto === 'string' && /^[a-z0-9-]+$/.test(progetto));
     const database = '(default)';
     const radice = `projects/${progetto}/databases/${database}/documents`;
     const headers = { 'Content-Type': 'application/json' };
     if (chiaveApi) headers['X-Goog-Api-Key'] = chiaveApi;
-    if (token) headers.Authorization = `Bearer ${token}`;
+    richiedi(typeof token === 'string' && token.length > 0, 'È necessario l’accesso amministratore per il backup.');
+    headers.Authorization = `Bearer ${token}`;
     const risposta = await fetcher(`https://firestore.googleapis.com/v1/${radice}:runQuery`, {
-        method: 'POST', headers, cache: 'no-store',
+        method: 'POST', headers, cache: 'no-store', signal,
         body: JSON.stringify({ structuredQuery: { from: [{ collectionId: collezione }] } })
     });
     richiedi(risposta.ok, `Lettura Firestore non riuscita (HTTP ${risposta.status}).`);

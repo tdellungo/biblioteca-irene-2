@@ -1,3 +1,4 @@
+const { intercettaAccesso } = require('./accesso-mock.cjs');
 const { chromium } = require('playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
@@ -24,6 +25,7 @@ async function verificaMagazzino() {
         pagina.on('pageerror', errore => errori.push(errore.message));
         await pagina.clock.setFixedTime(new Date('2026-12-07T12:00:00Z'));
         await pagina.route('**/*', async route => {
+            if (await intercettaAccesso(route)) return;
             const url = new URL(route.request().url());
             if (url.hostname === 'irenus.test') {
                 const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
@@ -41,7 +43,7 @@ async function verificaMagazzino() {
                     const copie = ${JSON.stringify(copie)};
                     export const getFirestore = () => ({});
                     export const collection = () => ({});
-                    export const getDocs = async () => {
+                    export const getDocsFromServer = async () => {
                         window.letture++;
                         return { docs: copie.map(({ id, ...dati }) => ({ id, data: () => dati })) };
                     };

@@ -1,4 +1,5 @@
-import { editorCopertina, haBozzaCopertina } from "./editor-copertina.mjs";
+import { uidAmministratore } from "./accesso-config.mjs";
+import { editorCopertina, haBozzaCopertina, cancellaBozzeCopertina } from "./editor-copertina.mjs";
 import { corrisponde } from "./motore-economico.mjs";
 import { apriNuovaCopia } from "./nuova-copia.mjs";
 import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale, suggerisciPrezzo } from "./dati-commerciali.mjs";
@@ -6,11 +7,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/fireba
 import {
     getFirestore,
     collection,
-    getDocs,
+    getDocsFromServer,
     doc,
     updateDoc,
     addDoc
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
+
+const escapeHTML = valore => String(valore ?? "").replace(/[&<>"']/g, carattere => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[carattere]);
 
 const firebaseConfig = {
     apiKey: "AIzaSyDAoZMono0jmwgPI16uug6L_JjJwYNR8HY",
@@ -30,102 +35,134 @@ const libriCol = collection(db, "libri");
 let libri = [];
 let filtro = "all";
 let filtroEconomico = null;
+let auth;
+let sessione = null;
+let revisioneAccesso = 0;
+
+function sessioneValida(corrente) {
+    return Boolean(corrente && corrente === sessione && auth?.currentUser === corrente.utente);
+}
+
+function pulisciSessione() {
+    const precedente = sessione;
+    sessione = null;
+    precedente?.annulla.abort();
+    document.querySelector("#area-riservata").hidden = true;
+    const badge = document.querySelector("#sync-badge");
+    badge.hidden = true;
+    badge.textContent = "● Connessione";
+    badge.classList.remove("online", "offline");
+    libri = [];
+    filtro = "all";
+    filtroEconomico = null;
+    delete window.datiEdizioneDaUniformare;
+    cancellaBozzeCopertina();
+    document.querySelectorAll(".scheda-overlay, #pannello-coerenza").forEach(nodo => nodo.remove());
+    document.querySelector(".catalogo").replaceChildren();
+    document.querySelector("#search-filter").value = "";
+    document.querySelector("#stato-backup").textContent = "";
+    document.querySelector("#btn-esporta-catalogo").disabled = false;
+    const file = document.querySelector("#file-verifica-backup");
+    file.value = "";
+    file.disabled = false;
+    document.querySelectorAll(".filter-btn").forEach(btn => btn.classList.toggle("active", btn.dataset.filter === "all"));
+    document.querySelector('[data-vista="catalogo"]').click();
+    document.dispatchEvent(new Event('irenus:azzera-sessione'));
+    aggiornaStatistiche();
+}
+
+async function avviaAccesso() {
+    const stato = document.querySelector("#stato-accesso");
+    const accedi = document.querySelector("#btn-accedi");
+    const esci = document.querySelector("#btn-esci");
+    if (typeof uidAmministratore !== "string" || !uidAmministratore.trim()) {
+        stato.textContent = "Accesso riservato: amministratore non configurato.";
+        return;
+    }
+    try {
+        const { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver,
+            onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } =
+            await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js");
+        auth = initializeAuth(fbApp, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+        onAuthStateChanged(auth, async utente => {
+            const revisione = ++revisioneAccesso;
+            pulisciSessione();
+            accedi.hidden = Boolean(utente);
+            esci.hidden = !utente;
+            if (!utente) {
+                stato.textContent = "Catalogo riservato. Accedi con il tuo account autorizzato.";
+                return;
+            }
+            if (utente.uid !== uidAmministratore) {
+                stato.textContent = "Accesso negato: questo account non è autorizzato.";
+                return;
+            }
+            stato.textContent = "Verifica dell’accesso…";
+            try {
+                const { signInProvider } = await utente.getIdTokenResult();
+                if (revisione !== revisioneAccesso || auth.currentUser !== utente) return;
+                if (signInProvider !== "google.com") {
+                    stato.textContent = "Accesso negato: è necessario accedere con Google.";
+                    return;
+                }
+                sessione = { utente, annulla: new AbortController() };
+                stato.textContent = "Accesso amministratore attivo.";
+                document.querySelector("#area-riservata").hidden = false;
+                document.querySelector("#sync-badge").hidden = false;
+                await caricaLibri(sessione);
+            } catch {
+                if (revisione === revisioneAccesso) stato.textContent = "Impossibile verificare l’accesso. Esci e riprova.";
+            }
+        }, () => {
+            ++revisioneAccesso;
+            pulisciSessione();
+            accedi.hidden = true;
+            esci.hidden = !auth.currentUser;
+            stato.textContent = "Servizio di accesso non disponibile. Ricarica la pagina.";
+        });
+        accedi.addEventListener("click", async () => {
+            accedi.disabled = true;
+            stato.textContent = "Apertura dell’accesso Google…";
+            try {
+                await signInWithPopup(auth, new GoogleAuthProvider());
+            } catch {
+                if (!auth.currentUser) stato.textContent = "Accesso Google non completato. Riprova.";
+            } finally {
+                accedi.disabled = false;
+            }
+        });
+        esci.addEventListener("click", async () => {
+            ++revisioneAccesso;
+            pulisciSessione();
+            esci.disabled = true;
+            stato.textContent = "Uscita in corso…";
+            try {
+                await signOut(auth);
+            } catch {
+                stato.textContent = "Uscita non completata. Riprova o chiudi la pagina.";
+            } finally {
+                esci.disabled = false;
+            }
+        });
+    } catch {
+        stato.textContent = "Impossibile avviare l’accesso Google. Ricarica la pagina.";
+    }
+}
+
 document.addEventListener('irenus:filtro-economico', evento => {
+    if (!sessioneValida(sessione)) return;
     filtroEconomico = evento.detail;
     mostraLibri();
 });
 
-
-async function caricaLibri() {
-
+async function caricaLibri(corrente) {
+    if (!sessioneValida(corrente)) return;
     const catalogo = document.querySelector(".catalogo");
     const badge = document.querySelector("#sync-badge");
-
     try {
-
-        const snapshot = await getDocs(libriCol);
-
-        libri = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-
-        console.log("Biblioteca Irene: libri trovati =", libri.length); 
-const gruppiISBN = {};
-
-libri.forEach(libro => {
-
-    const isbn = (libro.isbn || "").trim();
-
-    if (!isbn) return;
-
-    if (!gruppiISBN[isbn]) {
-        gruppiISBN[isbn] = [];
-    }
-
-    gruppiISBN[isbn].push(libro);
-});
-
-
-const isbnMultipli = Object.entries(gruppiISBN)
-    .filter(([isbn, copie]) => copie.length > 1);
-
-
-console.log(
-    "ISBN presenti in più copie:",
-    isbnMultipli.length
-);
-
-
-const casiConVendite = isbnMultipli
-    .filter(([isbn, copie]) =>
-        copie.some(copia =>
-            copia.stato === "ceduto" &&
-            parseFloat(copia.prezzoCessione) > 0
-        )
-    );
-
-
-console.log(
-    "ISBN multipli con almeno una vendita:",
-    casiConVendite.length
-);
-
-
-console.log(
-    "===== CASI DI INTERESSE ====="
-);
-
-
-casiConVendite.forEach(([isbn, copie]) => {
-
-    const vendute = copie
-        .filter(copia =>
-            copia.stato === "ceduto" &&
-            parseFloat(copia.prezzoCessione) > 0
-        )
-        .map(copia => ({
-            titolo: copia.titolo,
-            prezzo: parseFloat(copia.prezzoCessione),
-            variante: copia.variante || "",
-            editore: copia.editore || "",
-            anno: copia.anno || "",
-            id: copia.id
-        }));
-
-
-    console.log(
-        "ISBN:",
-        isbn,
-        "| copie:",
-        copie.length,
-        "| vendute:",
-        vendute.length
-    );
-
-    console.table(vendute);
-
-});
+        const snapshot = await getDocsFromServer(libriCol);
+        if (!sessioneValida(corrente)) return;
+        libri = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
 
         badge.textContent = "● Sincronizzato";
         badge.classList.add("online");
@@ -135,6 +172,7 @@ casiConVendite.forEach(([isbn, copie]) => {
 
     } catch (errore) {
 
+        if (!sessioneValida(corrente)) return;
         console.error("Errore nel caricamento:", errore);
 
         badge.textContent = "● Errore connessione";
@@ -150,15 +188,21 @@ casiConVendite.forEach(([isbn, copie]) => {
 }
 
 
-// Il backup è in sola lettura. L'autorizzazione futura va applicata anche nelle regole Firestore.
+// Il backup usa l’identità della sessione e le regole Firestore.
 async function esportaCatalogoJSON(evento) {
+    const corrente = sessione;
+    if (!sessioneValida(corrente)) return;
     const pulsante = evento.currentTarget;
     const stato = document.querySelector("#stato-backup");
     pulsante.disabled = true;
     stato.textContent = "Lettura integrale della collezione libri…";
     try {
         const { leggiBackupLibri, serializzaBackup } = await import("./backup-libri.mjs");
-        const backup = await leggiBackupLibri({ progetto: firebaseConfig.projectId, chiaveApi: firebaseConfig.apiKey });
+        const token = await corrente.utente.getIdToken();
+        if (!sessioneValida(corrente)) return;
+        const backup = await leggiBackupLibri({ progetto: firebaseConfig.projectId, chiaveApi: firebaseConfig.apiKey,
+            token, signal: corrente.annulla.signal });
+        if (!sessioneValida(corrente)) return;
         const blob = new Blob([serializzaBackup(backup)], { type: "application/json;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -167,17 +211,24 @@ async function esportaCatalogoJSON(evento) {
         document.body.append(link);
         link.click();
         link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        const revoca = () => URL.revokeObjectURL(url);
+        corrente.annulla.signal.addEventListener("abort", revoca, { once: true });
+        setTimeout(() => {
+            corrente.annulla.signal.removeEventListener("abort", revoca);
+            revoca();
+        }, 60000);
         stato.textContent = `Download avviato: ${backup.numeroDocumenti} documenti. Seleziona il file scaricato per verificarlo.`;
     } catch (errore) {
-        stato.textContent = `Backup non riuscito: ${errore.message}`;
+        if (sessioneValida(corrente)) stato.textContent = `Backup non riuscito: ${errore.message}`;
     } finally {
-        pulsante.disabled = false;
+        if (sessioneValida(corrente)) pulsante.disabled = false;
     }
 }
 
 document.querySelector("#btn-esporta-catalogo")?.addEventListener("click", esportaCatalogoJSON);
 document.querySelector("#file-verifica-backup")?.addEventListener("change", async evento => {
+    const corrente = sessione;
+    if (!sessioneValida(corrente)) return;
     const input = evento.currentTarget;
     const file = input.files[0];
     if (!file) return;
@@ -187,12 +238,14 @@ document.querySelector("#file-verifica-backup")?.addEventListener("change", asyn
     try {
         const { verificaBackup } = await import("./backup-libri.mjs");
         const { numeroDocumenti, progetto, lettoIl } = await verificaBackup(await file.text());
-        stato.textContent = `Backup integro: ${numeroDocumenti} documenti da ${progetto}, letti il ${lettoIl}.`;
+        if (sessioneValida(corrente)) stato.textContent = `Backup integro: ${numeroDocumenti} documenti da ${progetto}, letti il ${lettoIl}.`;
     } catch (errore) {
-        stato.textContent = `Verifica non riuscita: ${errore.message}`;
+        if (sessioneValida(corrente)) stato.textContent = `Verifica non riuscita: ${errore.message}`;
     } finally {
-        input.value = "";
-        input.disabled = false;
+        if (sessioneValida(corrente)) {
+            input.value = "";
+            input.disabled = false;
+        }
     }
 });
 
@@ -414,20 +467,20 @@ function mostraLibri() {
                 <div class="libro-info">
 
                     <h3>
-                        ${libro.titolo || "Senza titolo"}
+                        ${escapeHTML(libro.titolo || "Senza titolo")}
                     </h3>
 
                     <p class="autore">
-                        ${libro.autore || "Autore non indicato"}
+                        ${escapeHTML(libro.autore || "Autore non indicato")}
                     </p>
 
                     <p>
-                        ${libro.editore || "Editore non indicato"}
-                        ${libro.anno ? " · " + libro.anno : ""}
+                        ${escapeHTML(libro.editore || "Editore non indicato")}
+                        ${escapeHTML(libro.anno ? " · " + libro.anno : "")}
                     </p>
 
                     <p>
-                        ISBN: ${libro.isbn || "—"}
+                        ISBN: ${escapeHTML(libro.isbn || "—")}
                     </p>
 
                     <div class="tags">
@@ -454,13 +507,14 @@ function mostraLibri() {
 
                     <button
                         class="scheda-btn"
-                        onclick="mostraScheda('${libro.id}')">
+                        data-azione="scheda-btn">
                         👁 Scheda
                     </button>
 
                 </div>
 
         `;
+        scheda.querySelector('[data-azione="scheda-btn"]').addEventListener("click", () => mostraScheda(libro.id));
         aggiungiCopertina(scheda.querySelector(".libro-miniatura"), sorgenteCopertina(libro.cover), { miniatura: true });
         schede.append(scheda);
     }
@@ -479,6 +533,8 @@ function chiudiFinestreCopia() {
     document.querySelectorAll('#scheda-copia, #modifica-copia').forEach(finestra => finestra.remove());
 }
 window.mostraScheda = function(id, { focusCopertina = false } = {}) {
+    const corrente = sessione;
+    if (!sessioneValida(corrente)) return;
 
     const libro = libri.find(libro => libro.id === id);
 
@@ -573,16 +629,16 @@ if (valoreStorico !== null) {
                     </div>
 
                     <h2>
-                        ${libro.titolo || "Senza titolo"}
+                        ${escapeHTML(libro.titolo || "Senza titolo")}
                     </h2>
 
                     <p class="scheda-autore">
-                        ${libro.autore || "Autore non indicato"}
+                        ${escapeHTML(libro.autore || "Autore non indicato")}
                     </p>
 
                     ${
                         libro.isbn
-                            ? `<p class="scheda-isbn">ISBN ${libro.isbn}</p>`
+                            ? `<p class="scheda-isbn">ISBN ${escapeHTML(libro.isbn)}</p>`
                             : ""
                     }
 
@@ -624,37 +680,37 @@ if (valoreStorico !== null) {
 
                     <div>
                         <strong>ISBN</strong>
-                        <span>${libro.isbn || "—"}</span>
+                        <span>${escapeHTML(libro.isbn || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Editore</strong>
-                        <span>${libro.editore || "—"}</span>
+                        <span>${escapeHTML(libro.editore || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Anno</strong>
-                        <span>${libro.anno || "—"}</span>
+                        <span>${escapeHTML(libro.anno || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Edizione</strong>
-                        <span>${libro.edizione || "—"}</span>
+                        <span>${escapeHTML(libro.edizione || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Ristampa</strong>
-                        <span>${libro.ristampa || "—"}</span>
+                        <span>${escapeHTML(libro.ristampa || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Collana</strong>
-                        <span>${libro.collana || "—"}</span>
+                        <span>${escapeHTML(libro.collana || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Lingua</strong>
-                        <span>${libro.lingua || "—"}</span>
+                        <span>${escapeHTML(libro.lingua || "—")}</span>
                     </div>
 
                 </div>
@@ -670,27 +726,27 @@ if (valoreStorico !== null) {
 
                     <div>
                         <strong>Numero copia</strong>
-                        <span>${libro.numeroCopia || "1"}</span>
+                        <span>${escapeHTML(libro.numeroCopia || "1")}</span>
                     </div>
 
                     <div>
                         <strong>Copertina</strong>
-                        <span>${libro.copertinaRigida || "—"}</span>
+                        <span>${escapeHTML(libro.copertinaRigida || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Sovracoperta</strong>
-                        <span>${libro.sovracoperta || "—"}</span>
+                        <span>${escapeHTML(libro.sovracoperta || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Fascia d'età</strong>
-                        <span>${libro.fasciaEta || "—"}</span>
+                        <span>${escapeHTML(libro.fasciaEta || "—")}</span>
                     </div>
 
                     <div>
                         <strong>Condizioni</strong>
-                        <span>${libro.condizioni || "—"}</span>
+                        <span>${escapeHTML(libro.condizioni || "—")}</span>
                     </div>
 
                 </div>
@@ -702,10 +758,8 @@ if (valoreStorico !== null) {
 
                     <p>
                         ${
-                            libro.variante ||
-                            libro.caratteristiche ||
-                            libro.note ||
-                            "Nessuna caratteristica specifica registrata."
+                            escapeHTML(libro.variante || libro.caratteristiche || libro.note ||
+                            "Nessuna caratteristica specifica registrata.")
                         }
                     </p>
 
@@ -837,7 +891,7 @@ if (valoreStorico !== null) {
                     <div>
                         <strong>Canale di vendita</strong>
                         <span>
-                            ${libro.canaleCessione || "—"}
+                            ${escapeHTML(libro.canaleCessione || "—")}
                         </span>
                     </div>
 
@@ -853,9 +907,7 @@ if (valoreStorico !== null) {
                 <div class="scheda-note">
 
                     ${
-                        libro.note
-                            ? libro.note
-                            : "Nessuna nota."
+                        escapeHTML(libro.note || "Nessuna nota.")
                     }
 
                 </div>
@@ -867,7 +919,7 @@ if (valoreStorico !== null) {
 
                 <button
                     class="scheda-modifica"
-                    onclick="modificaLibro('${libro.id}')">
+                    data-azione="scheda-modifica">
                     ✏️ Modifica copia
                 </button>
 
@@ -881,31 +933,35 @@ if (valoreStorico !== null) {
 
 
             <div class="scheda-id">
-                ID copia: ${libro.id}
+                ID copia: ${escapeHTML(libro.id)}
             </div>
 
         </div>
     `;
 
 
+    scheda.querySelector('[data-azione="scheda-modifica"]').addEventListener("click", () => modificaLibro(libro.id));
     const intestazione = scheda.querySelector(".scheda-header");
 
     function mostraEditorCopertina(opzioni) {
         const coverVista = libro.cover;
         const editor = editorCopertina(id, async cover => {
             const { runTransaction } = await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js");
+            if (!sessioneValida(corrente)) return false;
             const riferimento = doc(db, "libri", id);
             const salvata = await runTransaction(db, async transazione => {
+                if (!sessioneValida(corrente)) return false;
                 const copia = await transazione.get(riferimento);
-                if (!copia.exists() || !Object.is(copia.data().cover, coverVista)) return false;
+                if (!sessioneValida(corrente) || !copia.exists() || !Object.is(copia.data().cover, coverVista)) return false;
                 transazione.update(riferimento, { cover });
                 return true;
             });
-            if (!salvata) return false;
+            if (!salvata || !sessioneValida(corrente)) return false;
             const indice = libri.findIndex(copia => copia.id === id);
             if (indice !== -1) libri[indice] = { ...libri[indice], cover };
             return true;
         }, pannello => {
+            if (!sessioneValida(corrente)) return;
             mostraLibri();
             if (pannello.isConnected) mostraScheda(id, { focusCopertina: true });
         }, opzioni);
@@ -1014,8 +1070,8 @@ window.modificaLibro = function(id) {
             <h2>Modifica copia</h2>
 
             <p class="scheda-autore">
-                ${libro.titolo || "Senza titolo"}
-                ${libro.autore ? " · " + libro.autore : ""}
+                ${escapeHTML(libro.titolo || "Senza titolo")}
+                ${escapeHTML(libro.autore ? " · " + libro.autore : "")}
             </p>
 
 
@@ -1030,7 +1086,7 @@ ${
                 <button
                     type="button"
                     class="scheda-modifica"
-                    onclick="verificaEdizione('${libro.id}')">
+                    data-azione="btn-verifica-edizione">
                     🔎 Verifica edizione
                 </button>
             </div>
@@ -1058,63 +1114,63 @@ ${
                         Titolo
                         <input
                             id="edit-titolo"
-                            value="${libro.titolo || ""}">
+                            value="${escapeHTML(libro.titolo || "")}">
                     </label>
 
                     <label>
                         Autore
                         <input
                             id="edit-autore"
-                            value="${libro.autore || ""}">
+                            value="${escapeHTML(libro.autore || "")}">
                     </label>
 
                     <label>
                         ISBN
                         <input
                             id="edit-isbn"
-                            value="${libro.isbn || ""}">
+                            value="${escapeHTML(libro.isbn || "")}">
                     </label>
 
                     <label>
                         Editore
                         <input
                             id="edit-editore"
-                            value="${libro.editore || ""}">
+                            value="${escapeHTML(libro.editore || "")}">
                     </label>
 
                     <label>
                         Anno
                         <input
                             id="edit-anno"
-                            value="${libro.anno || ""}">
+                            value="${escapeHTML(libro.anno || "")}">
                     </label>
 
                     <label>
                         Edizione
                         <input
                             id="edit-edizione"
-                            value="${libro.edizione || ""}">
+                            value="${escapeHTML(libro.edizione || "")}">
                     </label>
 
                     <label>
                         Ristampa
                         <input
                             id="edit-ristampa"
-                            value="${libro.ristampa || ""}">
+                            value="${escapeHTML(libro.ristampa || "")}">
                     </label>
 
                     <label>
                         Collana
                         <input
                             id="edit-collana"
-                            value="${libro.collana || ""}">
+                            value="${escapeHTML(libro.collana || "")}">
                     </label>
 
                     <label>
                         Lingua
                         <input
                             id="edit-lingua"
-                            value="${libro.lingua || ""}">
+                            value="${escapeHTML(libro.lingua || "")}">
                     </label>
 
                 </div>
@@ -1134,35 +1190,35 @@ ${
                             type="number"
                             min="1"
                             id="edit-numeroCopia"
-                            value="${libro.numeroCopia || 1}">
+                            value="${escapeHTML(libro.numeroCopia || 1)}">
                     </label>
 
                     <label>
                         Copertina
                         <input
                             id="edit-copertina"
-                            value="${libro.copertinaRigida || ""}">
+                            value="${escapeHTML(libro.copertinaRigida || "")}">
                     </label>
 
                     <label>
                         Sovracoperta
                         <input
                             id="edit-sovracoperta"
-                            value="${libro.sovracoperta || ""}">
+                            value="${escapeHTML(libro.sovracoperta || "")}">
                     </label>
 
                     <label>
                         Fascia d'età
                         <input
                             id="edit-fasciaEta"
-                            value="${libro.fasciaEta || ""}">
+                            value="${escapeHTML(libro.fasciaEta || "")}">
                     </label>
 
                     <label>
                         Condizioni
                         <input
                             id="edit-condizioni"
-                            value="${libro.condizioni || ""}">
+                            value="${escapeHTML(libro.condizioni || "")}">
                     </label>
 
                 </div>
@@ -1174,7 +1230,7 @@ ${
                     <textarea
                         id="edit-variante"
                         rows="4"
-                        placeholder="Elementi che distinguono questa copia dalle altre...">${libro.variante || libro.caratteristiche || ""}</textarea>
+                        placeholder="Elementi che distinguono questa copia dalle altre...">${escapeHTML(libro.variante || libro.caratteristiche || "")}</textarea>
 
                 </label>
                 <label>
@@ -1195,7 +1251,7 @@ ${
 
                     <textarea
                         id="edit-note"
-                        rows="4">${libro.note || ""}</textarea>
+                        rows="4">${escapeHTML(libro.note || "")}</textarea>
 
                 </label>
 
@@ -1283,7 +1339,7 @@ ${
 
                         <input
                             id="edit-canaleCessione"
-                            value="${libro.canaleCessione || ""}">
+                            value="${escapeHTML(libro.canaleCessione || "")}">
                     </label>
 
                 </div>
@@ -1301,7 +1357,7 @@ ${
 
                 <button
                     class="scheda-modifica"
-                    onclick="salvaModificaLibro('${libro.id}')">
+                    data-azione="btn-salva-modifica">
                     💾 Salva modifiche
                 </button>
 
@@ -1311,6 +1367,8 @@ ${
     `;
 
 
+    overlay.querySelector('[data-azione="btn-verifica-edizione"]')?.addEventListener("click", () => verificaEdizione(libro.id));
+    overlay.querySelector('[data-azione="btn-salva-modifica"]').addEventListener("click", () => salvaModificaLibro(libro.id));
     document.body.appendChild(overlay);
 };
 window.verificaEdizione = function(id) {
@@ -1350,7 +1408,7 @@ window.verificaEdizione = function(id) {
                 <strong>✓ Nessun'altra copia trovata</strong>
                 <span>
                     Nel catalogo non risultano altre copie
-                    con ISBN ${isbn}.
+                    con ISBN ${escapeHTML(isbn)}.
                 </span>
             </div>
         `;
@@ -1412,7 +1470,7 @@ window.verificaEdizione = function(id) {
                             name="verifica-${campo}"
                             value="${encodeURIComponent(valore)}">
 
-                        ${valore}
+                        ${escapeHTML(valore)}
 
                         <small>
                             (${numero}
@@ -1456,7 +1514,7 @@ window.verificaEdizione = function(id) {
                 ${copieStessoISBN.length === 1
                     ? "altra copia"
                     : "altre copie"}
-                con ISBN ${isbn}.
+                con ISBN ${escapeHTML(isbn)}.
             </span>
 
             ${mostraCampo("Editore", "editore")}
@@ -1580,6 +1638,8 @@ window.verificaEdizione = function(id) {
     );
 };
 window.anteprimaUniformazioneEdizione = async function() {
+    const corrente = sessione;
+    if (!sessioneValida(corrente)) return;
 
     const modulo = document.querySelector('#modifica-copia');
     if (!modulo) return;
@@ -1643,12 +1703,13 @@ window.anteprimaUniformazioneEdizione = async function() {
     try {
 
         for (const copia of copieDaUniformare) {
-
+            if (!sessioneValida(corrente)) return;
             await updateDoc(
                 doc(db, "libri", copia.id),
                 dati
             );
 
+            if (!sessioneValida(corrente)) return;
             const indice = libri.findIndex(
                 libro => libro.id === copia.id
             );
@@ -1673,7 +1734,7 @@ window.anteprimaUniformazioneEdizione = async function() {
         modulo.remove();
 
     } catch (errore) {
-
+        if (!sessioneValida(corrente)) return;
         console.error(
             "Errore durante l'uniformazione dell'edizione:",
             errore
@@ -1768,9 +1829,7 @@ function mostraControlloCoerenza() {
     document.querySelector("#pannello-coerenza")?.remove();
 
     const anomalie = controllaCoerenzaEdizioni();
-    const escapeHTML = valore => String(valore ?? "").replace(/[&<>"']/g, carattere => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[carattere]);
+
 
     const overlay = document.createElement("div");
     overlay.id = "pannello-coerenza";
@@ -1821,6 +1880,8 @@ function mostraControlloCoerenza() {
 document.querySelector("#btn-controllo-coerenza")?.addEventListener("click", mostraControlloCoerenza);
 
 window.salvaModificaLibro = async function(id) {
+    const corrente = sessione;
+    if (!sessioneValida(corrente)) return;
 
     const modulo = document.querySelector('#modifica-copia');
     if (!modulo) return;
@@ -1914,6 +1975,7 @@ window.salvaModificaLibro = async function(id) {
         );
 
 
+        if (!sessioneValida(corrente)) return;
         const indice = libri.findIndex(
             libro => libro.id === id
         );
@@ -1948,7 +2010,7 @@ window.salvaModificaLibro = async function(id) {
 
 
     } catch (errore) {
-
+        if (!sessioneValida(corrente)) return;
         console.error(
             "Errore nel salvataggio:",
             errore
@@ -1986,12 +2048,16 @@ document
     });
 
 
-caricaLibri();
+avviaAccesso();
 
 // Nessuna scrittura all'apertura: addDoc è raggiunto solo dall'invio esplicito del modulo.
 document.querySelector('#btn-nuova-copia')?.addEventListener('click', () => {
+    const corrente = sessione;
+    if (!sessioneValida(corrente)) return;
     apriNuovaCopia(async dati => {
+        if (!sessioneValida(corrente)) return;
         const riferimento = await addDoc(libriCol, dati);
+        if (!sessioneValida(corrente)) return;
         libri.push({ ...dati, id: riferimento.id });
         aggiornaStatistiche();
         mostraLibri();

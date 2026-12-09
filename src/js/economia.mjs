@@ -182,6 +182,12 @@ export function aggiornaEconomia() {
     etichetta.append(selettore);$('grafici-economia').lastElementChild.insertBefore(etichetta,$('grafici-economia').lastElementChild.querySelector('.barre-economiche'));
 
 }
+document.addEventListener('irenus:azzera-sessione', () => {
+    filtro = null;
+    metricaConfronto = 'ricavi';
+    $('filtro-economico').replaceChildren();
+    aggiornaFiltro();
+});
 document.addEventListener('irenus:catalogo', e => {
     copie = e.detail;
     aggiornaEconomia();

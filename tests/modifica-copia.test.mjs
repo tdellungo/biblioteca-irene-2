@@ -8,7 +8,7 @@ import { corrisponde } from '../src/js/motore-economico.mjs';
 async function applicazione(copia) {
     let sorgente = await readFile(new URL('../src/js/app.js', import.meta.url), 'utf8');
     // Sostituisce solo i confini esterni: niente rete, SDK o database reale.
-    sorgente = sorgente.replace(/^import[\s\S]*?from\s+"[^"]+";\n/gm, '').replace(/^caricaLibri\(\);$/m, '');
+    sorgente = sorgente.replace(/^import[\s\S]*?from\s+"[^"]+";\n/gm, '').replace(/^avviaAccesso\(\);$/m, '');
     const scritture = [], elementi = new Map(), overlay = [];
     const elemento = () => ({ value: '', validity: { valid: true },
         isConnected: true, after() {}, querySelector: selettore => document.querySelector(selettore),
@@ -32,7 +32,7 @@ async function applicazione(copia) {
     contesto.window = contesto;
     vm.runInContext(sorgente, contesto);
     contesto.copiaTest = copia;
-    vm.runInContext('libri = [copiaTest]', contesto);
+    vm.runInContext('libri = [copiaTest]; auth = { currentUser: {} }; sessione = { utente: auth.currentUser };', contesto);
     return { contesto, document, scritture, overlay };
 }
 

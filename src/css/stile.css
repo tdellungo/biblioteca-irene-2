@@ -781,3 +781,23 @@ footer {
 #file-verifica-backup { max-width: 100%; }
 #stato-backup { overflow-wrap: anywhere; }
 #stato-backup:empty { display: none; }
+
+.identita-sito {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.identita-sito img { flex: 0 0 32px; }
+.identita-sito h1 { margin-top: 0; }
+
+.accesso-riservato {
+    max-width: 680px;
+    margin: 16px auto;
+    padding: 12px 20px;
+    text-align: center;
+}
+
+.accesso-riservato p { margin: 0 0 8px; }
+.accesso-riservato button { min-height: 44px; }

@@ -12,17 +12,26 @@
 <body>
 
     <header class="header">
-        <div>
-            <h1>Biblioteca Irene 2.0</h1>
-            <p>Catalogo e gestione della biblioteca</p>
+        <div class="identita-sito">
+            <img src="./favicon.png" alt="" width="32" height="32">
+            <div>
+                <h1>Biblioteca Irene 2.0</h1>
+                <p>Catalogo e gestione della biblioteca</p>
+            </div>
         </div>
 
-        <div id="sync-badge" class="sync-pill">
+        <div id="sync-badge" class="sync-pill" hidden>
             ● Connessione
         </div>
     </header>
 
-    <main>
+    <section class="accesso-riservato" aria-label="Accesso riservato">
+        <p id="stato-accesso" role="status">Accesso riservato. Connessione al servizio di accesso…</p>
+        <button type="button" id="btn-accedi" hidden>Accedi con Google</button>
+        <button type="button" id="btn-esci" hidden>Esci</button>
+        <noscript>Per accedere, abilita JavaScript nel browser.</noscript>
+    </section>
+    <main id="area-riservata" hidden>
         <nav class="vista-nav" aria-label="Navigazione principale">
             <button type="button" data-vista="catalogo" aria-controls="vista-catalogo" aria-pressed="true">Catalogo</button>
             <button type="button" data-vista="cruscotto" aria-controls="vista-cruscotto" aria-pressed="false">Cruscotto</button>
@@ -195,7 +204,12 @@
     </footer>
 
 
-    <script type="module" src="src/js/app.js"></script>
+    <script type="module">
+        import("./src/js/app.js").catch(() => {
+            document.getElementById("stato-accesso").textContent =
+                "Servizio di accesso non disponibile. Ricarica la pagina.";
+        });
+    </script>
     <script type="module" src="src/js/cruscotto.mjs"></script>
 
 </body>

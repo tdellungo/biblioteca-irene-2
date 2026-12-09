@@ -10,6 +10,8 @@ Le eventuali sottocollezioni, altre collezioni, regole, indici, account e file e
 
 ## Primo backup effettivo
 
+Prima di iniziare, accedere con l’account Google del proprietario dopo l’attivazione dell’[accesso riservato](ACCESSO-RISERVATO.md).
+
 1. Il proprietario apre una copia locale fidata del sito nell'ambiente previsto, servita su `localhost` o HTTPS. Il browser è sufficiente per scaricare e verificare il file. Non occorrono VS Code o Python per eseguire il backup. Verificare che la copia punti al progetto corretto.
 2. Concordare una finestra senza modifiche intenzionali al catalogo. Con le regole pubbliche segnalate questa misura non esclude modifiche da terzi. Eseguire il backup da un dispositivo fidato e salvare il file in una cartella privata, fuori dal checkout, da GitHub e da cartelle sincronizzate con servizi non autorizzati.
 3. In **Catalogo**, premere **Scarica backup catalogo (JSON)** una volta e attendere il conteggio. La funzione effettua una query di sola lettura all'API REST dello stesso Firestore. Le letture rientrano nella quota Spark. Il download avviene dal browser e non viene inviato ad altri servizi.
@@ -22,4 +24,4 @@ La verifica controlla struttura, tipi, unicità degli ID, conteggio e SHA-256. L
 
 Un futuro operatore autorizzato dovrà verificare file e destinazione, provare prima in emulatore o progetto isolato, confrontare ID e conteggi, quindi definire esplicitamente come trattare documenti già esistenti e riferimenti verso altri progetti. I campi tipizzati vanno ripristinati come valori Firestore con gli ID originali, preservando interi e Timestamp senza passare attraverso una conversione generica in valori JavaScript. I metadati di creazione e modifica sono informativi. Firestore assegnerà nuovi metadati di sistema ai documenti riscritti. Prima di un ripristino reale servono uno snapshot di sicurezza della destinazione e un'autorizzazione separata. Questa versione non offre importazione.
 
-L'app attuale non implementa accesso amministrativo. Il punto d'integrazione per la fase successiva è la chiamata a `leggiBackupLibri`, che può ricevere un ID token Firebase. Occorreranno autenticazione, autorizzazione nelle regole Firestore e controllo dell'interfaccia. Nascondere il pulsante da solo non protegge l'accesso diretto. Le regole pubbliche segnalate consentirebbero letture e modifiche al di fuori dell'app. Il backup non rimedia a tale esposizione. In questa fase nessuna regola è stata modificata e nessun endpoint applicativo è stato introdotto.
+La versione con accesso riservato fornisce a `leggiBackupLibri` il token Firebase dell’amministratore. L’accesso effettivo dipende dalle regole pubblicate sul progetto. Le regole candidate e la configurazione sono descritte in [ACCESSO-RISERVATO.md](ACCESSO-RISERVATO.md). Il backup non modifica le regole e non introduce endpoint applicativi.
