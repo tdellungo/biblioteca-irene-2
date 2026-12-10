@@ -182,11 +182,15 @@ export function aggiornaEconomia() {
     etichetta.append(selettore);$('grafici-economia').lastElementChild.insertBefore(etichetta,$('grafici-economia').lastElementChild.querySelector('.barre-economiche'));
 
 }
-document.addEventListener('irenus:azzera-sessione', () => {
+function azzeraFiltro() {
     filtro = null;
-    metricaConfronto = 'ricavi';
     $('filtro-economico').replaceChildren();
     aggiornaFiltro();
+}
+document.addEventListener('irenus:torna-inizio', azzeraFiltro);
+document.addEventListener('irenus:azzera-sessione', () => {
+    metricaConfronto = 'ricavi';
+    azzeraFiltro();
 });
 document.addEventListener('irenus:catalogo', e => {
     copie = e.detail;

@@ -208,12 +208,12 @@ async function verificaEditor() {
             bottone.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         });
         assert(await salva.isDisabled());
-        assert.equal(await pagina.evaluate(() => window.tentativi.length), 2);
+        await pagina.waitForFunction(() => window.tentativi.length === 2);
         await pagina.evaluate(() => window.sbloccaSalvataggio());
         await scheda.locator('.scheda-cover img').waitFor();
         assert.equal(await editor.count(), 0);
         assert.equal(await riga('Copia da completare').locator('.libro-miniatura img').getAttribute('src'), bozza);
-        assert.equal(await riga('Copia con errore').locator('.libro-miniatura img').count(), 0);
+        await riga('Copia con errore').locator('.libro-miniatura img').waitFor({ state: 'detached' });
         assert.deepEqual(await pagina.evaluate(() => window.scritture), [{ riferimento: ['libri', 'scelta'], patch: { cover: bozza } }]);
         assert.equal(await pagina.evaluate(() => window.letture), 1);
 

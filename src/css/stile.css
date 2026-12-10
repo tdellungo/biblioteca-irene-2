@@ -271,15 +271,11 @@ button:hover {
     position: absolute;
     top: 15px;
     right: 15px;
-
-    width: 40px;
-    height: 40px;
-
+    width: 44px;
+    height: 44px;
     padding: 0;
-
     font-size: 25px;
     line-height: 1;
-
     border-radius: 50%;
 }
 
@@ -794,6 +790,19 @@ footer {
     height: 58px;
     flex: none;
 }
+
+.identita-inizio {
+    display: block;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+
+.identita-inizio img { display: block; }
+.identita-inizio:focus-visible { outline: 3px solid #176da1; outline-offset: 4px; }
 
 @media (max-width: 700px) {
     .identita-sito img {

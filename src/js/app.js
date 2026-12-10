@@ -155,6 +155,12 @@ document.addEventListener('irenus:filtro-economico', evento => {
     mostraLibri();
 });
 
+document.addEventListener('irenus:torna-inizio', () => {
+    if (!sessioneValida(sessione)) return;
+    document.querySelector('#search-filter').value = '';
+    document.querySelector('[data-filter="all"]').click();
+});
+
 async function caricaLibri(corrente) {
     if (!sessioneValida(corrente)) return;
     const catalogo = document.querySelector(".catalogo");
@@ -611,12 +617,9 @@ if (valoreStorico !== null) {
 
         <div class="scheda">
 
-    <button
-    class="scheda-chiudi"
-    onclick="chiudiScheda()"
-    aria-label="Chiudi">
-    ×
-</button>
+            <button type="button" class="scheda-chiudi" onclick="chiudiScheda()" aria-label="Indietro">
+                <span aria-hidden="true">←</span>
+            </button>
 
 
 
@@ -924,6 +927,7 @@ if (valoreStorico !== null) {
                 </button>
 
                 <button
+                    type="button"
                     class="scheda-chiudi-btn"
                     onclick="chiudiScheda()">
                     Chiudi
@@ -1061,9 +1065,11 @@ window.modificaLibro = function(id) {
         <div class="scheda">
 
             <button
+                type="button"
                 class="scheda-chiudi"
-                onclick="this.closest('.scheda-overlay').remove()">
-                ×
+                aria-label="Indietro"
+                data-azione="torna-da-modifica">
+                <span aria-hidden="true">←</span>
             </button>
 
 
@@ -1368,6 +1374,7 @@ ${
 
 
     overlay.querySelector('[data-azione="btn-verifica-edizione"]')?.addEventListener("click", () => verificaEdizione(libro.id));
+    overlay.querySelector('[data-azione="torna-da-modifica"]').addEventListener("click", () => mostraScheda(libro.id));
     overlay.querySelector('[data-azione="btn-salva-modifica"]').addEventListener("click", () => salvaModificaLibro(libro.id));
     document.body.appendChild(overlay);
 };

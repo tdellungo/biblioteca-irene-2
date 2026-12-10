@@ -5,23 +5,60 @@ import './opportunita.mjs';
 import { oggiRoma } from './dati-commerciali.mjs';
 
 const viste = document.querySelectorAll('[data-vista]');
-viste.forEach(pulsante => pulsante.addEventListener('click', () => {
-    viste.forEach(voce => {
-        const attiva = voce === pulsante;
-        voce.setAttribute('aria-pressed', String(attiva));
-        document.getElementById(voce.getAttribute('aria-controls')).hidden = !attiva;
+const sezioni = document.querySelectorAll('[data-pannello]');
+const indietro = document.getElementById('btn-indietro');
+const inizio = { vista: 'catalogo', pannello: 'economia' };
+const precedenti = [];
+let corrente = inizio;
+
+function mostraSelezione(pulsanti, attiva) {
+    pulsanti.forEach(pulsante => {
+        const selezionato = pulsante === attiva;
+        pulsante.setAttribute('aria-pressed', String(selezionato));
+        document.getElementById(pulsante.getAttribute('aria-controls')).hidden = !selezionato;
     });
-    if (pulsante.dataset.vista === 'cruscotto') document.getElementById('titolo-cruscotto').focus();
+}
+
+function mostraDestinazione(destinazione) {
+    corrente = destinazione;
+    mostraSelezione(viste, [...viste].find(pulsante => pulsante.dataset.vista === corrente.vista));
+    mostraSelezione(sezioni, [...sezioni].find(pulsante => pulsante.dataset.pannello === corrente.pannello));
+    indietro.hidden = precedenti.length === 0;
+}
+
+function vaiA(destinazione) {
+    if (destinazione.vista === corrente.vista && destinazione.pannello === corrente.pannello) return;
+    precedenti.push(corrente);
+    mostraDestinazione(destinazione);
+}
+
+viste.forEach(pulsante => pulsante.addEventListener('click', () => {
+    vaiA({ ...corrente, vista: pulsante.dataset.vista });
+    if (corrente.vista === 'cruscotto') document.getElementById('titolo-cruscotto').focus();
 }));
 
-const sezioni = document.querySelectorAll('[data-pannello]');
 sezioni.forEach(pulsante => pulsante.addEventListener('click', () => {
-    sezioni.forEach(voce => {
-        const attiva = voce === pulsante;
-        voce.setAttribute('aria-pressed', String(attiva));
-        document.getElementById(voce.getAttribute('aria-controls')).hidden = !attiva;
-    });
+    vaiA({ ...corrente, pannello: pulsante.dataset.pannello });
 }));
+
+indietro.addEventListener('click', () => {
+    if (!precedenti.length) return;
+    mostraDestinazione(precedenti.pop());
+    const selettore = corrente.vista === 'cruscotto' ? '[data-pannello]' : '[data-vista]';
+    document.querySelector(selettore + '[aria-pressed="true"]').focus();
+});
+
+function tornaAllInizio() {
+    precedenti.length = 0;
+    mostraDestinazione(inizio);
+}
+
+document.getElementById('btn-inizio').addEventListener('click', () => {
+    tornaAllInizio();
+    document.dispatchEvent(new Event('irenus:torna-inizio'));
+    window.scrollTo(0, 0);
+});
+document.addEventListener('irenus:azzera-sessione', tornaAllInizio);
 
 const oggi = oggiRoma();
 document.getElementById('periodo-mese').value = oggi.slice(0, 7);
