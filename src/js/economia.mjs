@@ -1,3 +1,4 @@
+import { graficoTemporale } from './grafico-temporale.mjs';
 import { periodi, movimenti, riepilogo, differenza, serie } from './motore-economico.mjs';
 import { fasce, preparaMagazzino, selezionaCopieMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 const $ = id => document.getElementById(id);
@@ -100,27 +101,6 @@ export function periodoCruscotto(oggi) {
 }
 
 const tipoMovimento=k=>k==='acquisti'?'acquisto':k==='cassa'?'entrambi':'cessione';
-function grafico(titolo,righe,k) {
-    const articolo=document.createElement('article');articolo.className='cruscotto-card grafico-economico';
-    const h=document.createElement('h4');h.textContent=titolo;articolo.append(h);
-    const nota=document.createElement('p');nota.textContent='Seleziona una barra per vedere le copie. Zero al centro; rosso per valori negativi. I valori non calcolabili restano indicati senza barra.';articolo.append(nota);
-    const lista=document.createElement('div');lista.className='barre-economiche';
-    const max=Math.max(1,...righe.map(r=>Math.abs(r.valore??0)));
-    for(const r of righe) {
-        const button=document.createElement('button');button.type='button';button.className='barra-riga';
-        const testo=`${r.etichetta}: ${formato(r.valore,k)}${r.parziale?' · parziale':''} · ${r.inizio} / ${r.fine}`;
-        button.title=testo;button.setAttribute('aria-label',testo);
-        const label=document.createElement('span');label.textContent=r.etichetta;
-        const pista=document.createElement('span');pista.className='barra-pista';
-        const barra=document.createElement('span');barra.className='barra-valore'+(r.valore<0?' negativa':'');
-        barra.style.width=`${r.valore===null?0:Math.abs(r.valore)/max*50}%`;pista.append(barra);
-        const valore=document.createElement('strong');valore.textContent=formato(r.valore,k)+(r.parziale?' · parziale':'');
-        button.append(label,pista,valore);
-        button.addEventListener('click',()=>seleziona(r.inizio,r.fine,tipoMovimento(r.k||k)));
-        lista.append(button);
-    }
-    articolo.append(lista);$('grafici-economia').append(articolo);
-}
 export function aggiornaEconomia() {
     if(copie===null) return;
     const indicatori=$('indicatori-economia'),grafici=$('grafici-economia');
@@ -150,28 +130,26 @@ export function aggiornaEconomia() {
         indicatori.append(card);
     }
     const attuale=serie(eventi,p.attuale,opzioni),precedente=serie(eventi,p.precedente,opzioni);
-    grafico('Acquisti e ricavi nel tempo',attuale.flatMap(r=>['acquisti','ricavi'].map(k=>({...r,k,parziale:annuale&&r.mancanti[k]>0,valore:r[k],etichetta:`${r.inizio} · ${nomi[k]}`}))),'ricavi');
-    for(const k of ['margine','roi','cassa']) {
-        const righe=attuale.map(r=>{
-            const cumulativo=k==='cassa'||k==='roi';
-            const inizio=cumulativo?p.attuale.inizio:r.inizio;
-            const dati=cumulativo?riepilogo(eventi,{inizio,fine:r.fine},opzioni):r;
-            return {...r,inizio,parziale:annuale&&dati.mancanti[k]>0,valore:dati[k],etichetta:r.fine};
-        });
-        grafico(k==='cassa'?'Saldo di cassa cumulativo (dal principio del periodo)':k==='roi'?'ROI cumulativo realizzato':nomi[k],righe,k);
+    function serieGrafico(chiave, righe = attuale, periodo = p.attuale, nome = nomi[chiave]) {
+        const cumulativa = chiave === 'cassa' || chiave === 'roi';
+        return { nome, chiave, righe: righe.map(riga => {
+            const dati = cumulativa ? riepilogo(eventi, { inizio: periodo.inizio, fine: riga.fine }, opzioni) : riga;
+            return { ...riga, valore: dati[chiave], parziale: annuale && dati.mancanti[chiave] > 0,
+                filtroDa: cumulativa ? periodo.inizio : riga.inizio };
+        }) };
     }
-    // Stessa scala per entrambe le serie; confronto selezionabile per tutti gli indicatori.
-    const k=metricaConfronto;
-    const righeConfronto=(righe,periodo,etichetta)=>righe.map(r=>{
-        const cumulativo=k==='roi'||k==='cassa';
-        const inizio=cumulativo?periodo.inizio:r.inizio;
-        const dati=cumulativo?riepilogo(eventi,{inizio,fine:r.fine},opzioni):r;
-        return {...r,inizio,k,parziale:annuale&&dati.mancanti[k]>0,valore:dati[k],etichetta:`${etichetta} · ${r.fine}`};
-    });
-    grafico('Confronto temporale',[
-        ...righeConfronto(attuale,p.attuale,'Attuale'),
-        ...righeConfronto(precedente,p.precedente,'Confronto')
-    ],k);
+    const azioni = { formato, seleziona: (dal, al, k) => seleziona(dal, al, tipoMovimento(k)) };
+    const grafico = (titolo, k, gruppi) => grafici.appendChild(graficoTemporale(titolo, gruppi, k, azioni));
+    grafico('Acquisti e ricavi nel tempo', 'ricavi', [serieGrafico('acquisti'), serieGrafico('ricavi')]);
+    grafico('Ricavi e margine lordo', 'ricavi', [serieGrafico('ricavi'), serieGrafico('margine')]);
+    grafico('Saldo di cassa cumulativo', 'cassa', [serieGrafico('cassa')]);
+    grafico('ROI cumulativo realizzato', 'roi', [serieGrafico('roi')]);
+
+    const k = metricaConfronto;
+    const confronto = grafico('Confronto temporale', k, [
+        serieGrafico(k, attuale, p.attuale, 'Periodo attuale'),
+        serieGrafico(k, precedente, p.precedente, 'Periodo di confronto')
+    ]);
     const etichetta=document.createElement('label');etichetta.textContent='Indicatore da confrontare ';
     const selettore=document.createElement('select');selettore.id='metrica-confronto';
     for(const [chiave,nome] of Object.entries(nomi)) {
@@ -179,7 +157,7 @@ export function aggiornaEconomia() {
     }
     selettore.value=k;
     selettore.addEventListener('change',()=>{metricaConfronto=selettore.value;aggiornaEconomia();$('metrica-confronto').focus();});
-    etichetta.append(selettore);$('grafici-economia').lastElementChild.insertBefore(etichetta,$('grafici-economia').lastElementChild.querySelector('.barre-economiche'));
+    etichetta.append(selettore); confronto.insertBefore(etichetta, confronto.querySelector('.andamento-temporale'));
 
 }
 function azzeraFiltro() {

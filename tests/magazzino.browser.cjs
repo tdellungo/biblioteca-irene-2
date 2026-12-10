@@ -96,13 +96,13 @@ async function verificaMagazzino() {
         assert(await filtro.isVisible());
         assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow filtro a 320px');
         assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro costoso', 'Libro economico', 'Libro senza costo']);
-        await filtro.locator('[data-campo="fascia"]').selectOption('ignota');
+        await filtro.locator('[data-campo="fascia"]').selectOption('365+');
         assert.match((await titoli()).join(''), /senza data effettiva/);
 
         await cruscotto();
         assert(await magazzino.isVisible());
         assert.equal(await pagina.locator('#periodo-tipo').inputValue(), 'mese');
-        await grafico('Anzianità delle copie in vendita').locator('[data-fascia="ignota"]').click();
+        await grafico('Anzianità delle copie in vendita').locator('[data-fascia="365+"]').click();
         assert.equal(await filtro.locator('[data-campo="tipo"]').inputValue(), 'anzianita');
         assert.equal(await ricerca.inputValue(), 'Libro');
         await filtro.locator('[data-campo="tipo"]').selectOption('vendita');

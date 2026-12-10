@@ -821,3 +821,38 @@ footer {
 
 .accesso-riservato p { margin: 0 0 8px; }
 .accesso-riservato button { min-height: 44px; }
+
+.stat-card[data-riepilogo] {
+    min-width: 0;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.stat-card[data-riepilogo]:focus-visible {
+    outline: 3px solid #176da1;
+    outline-offset: 2px;
+}
+
+#dettaglio-riepilogo {
+    width: min(36rem, calc(100% - 2rem));
+    max-height: 85dvh;
+    box-sizing: border-box;
+    border: 1px solid #bcc6d0;
+    border-radius: 12px;
+}
+
+#dettaglio-riepilogo::backdrop { background: rgb(0 0 0 / 55%); }
+#dettaglio-riepilogo li { margin-block: 0.4rem; overflow-wrap: anywhere; }
+#dettaglio-riepilogo button { min-height: 44px; text-align: left; }
+.ricorda-browser { display: block; margin: 0.75rem 0; }
+.accesso-riservato a { display: block; margin-top: 0.75rem; }
+
+.andamento-temporale { display: block; width: 100%; margin-top: 8px; cursor: crosshair; }
+.andamento-temporale text { font-size: 11px; fill: #293846; }
+.legenda-temporale { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 0.6rem; }
+.legenda-temporale span { border-left: 4px solid var(--serie); padding-left: 6px; }
+.grafico-economico input[type="range"] { width: 100%; }
+.dettagli-temporali { display: grid; gap: 0.4rem; }
+.dettagli-temporali button { display: block; min-height: 44px; }

@@ -60,6 +60,8 @@ function grafico(tipo, righe, periodo, oggi) {
         anello.setAttribute('aria-hidden', 'true');
         articolo.append(anello);
     }
+    if (tipo === 'anzianita') articolo.append(elemento('p',
+        'Si usa la data di acquisto. Se manca, si usa il caricamento nel catalogo. Le date non valide o future non sono conteggiate.'));
     if (capitale) {
         const nota = totale > 0 ? 'L’anello rappresenta i soli costi noti.' : 'Nessun costo positivo noto da rappresentare.';
         articolo.append(elemento('p', nota + ' Seleziona una voce per aprire il catalogo ordinato per costo.'));
@@ -108,7 +110,7 @@ export function aggiornaMagazzino() {
     const righe = preparaMagazzino(copie, oggi);
     const attuale = fotografiaMagazzino(righe, oggi, oggi);
     const altri = attuale.altriStati ? ` Stati non riconosciuti: ${attuale.altriStati}.` : '';
-    $('copertura-magazzino').textContent = `Situazione al ${oggi}: ${attuale.numero} in vendita, ${attuale.personali} in collezione personale, ${attuale.cedute} cedute.${altri}`;
+    $('copertura-magazzino').textContent = `Situazione al ${oggi}: ${attuale.numero} in vendita, ${attuale.personali} in collezione personale, ${attuale.cedute} cedute, ${attuale.escluse} perse o danneggiate fuori catalogo.${altri}`;
     indicatore('Copie attualmente in vendita', numero.format(attuale.numero));
     indicatore('Capitale immobilizzato', denaro(attuale.immobilizzato), `Copie in vendita con costo ignoto: ${attuale.immobilizzato.mancanti}.`);
     indicatore('Capitale nella collezione personale', denaro(attuale.personale), `Copie in collezione con costo ignoto: ${attuale.personale.mancanti}.`);
@@ -132,6 +134,8 @@ export function aggiornaMagazzino() {
         indicatore(`Tempo ${nome} di vendita`, giorni(vendite[statistica]),
             `${vendite.numero} durate effettive nel periodo, ${vendite.mancanti} non determinabili. Confronto: ${giorni(confronto[statistica])} (${confronto.numero} durate effettive).`);
     }
+    const notaDurata = $('indicatori-magazzino').lastElementChild;
+    notaDurata.append(elemento('p', `Periodo misurato dall’acquisto alla cessione. Permanenza media in vendita: ${giorni(vendite.permanenzaMedia)} (${vendite.permanenze} copie con ingresso in vendita registrato).`));
     grafico('vendita', [...vendite.fasce, {
         id: 'senza-cessione', nome: 'Data di cessione non determinabile · fuori dal calcolo del periodo',
         numero: vendite.senzaCessione

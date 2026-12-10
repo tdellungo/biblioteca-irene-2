@@ -1,4 +1,5 @@
-import { dataCatalogo, giorniVenditaEffettivi, importo, indicizzaVenditeComparabili, oggiRoma, stimaCommerciale } from './dati-commerciali.mjs';
+import { copiaFuoriCatalogo, permanenzaInVendita } from './stato-copia.mjs';
+import { dataAcquistoEffettiva, dataCatalogo, giorniVenditaEffettivi, importo, indicizzaVenditeComparabili, oggiRoma, stimaCommerciale } from './dati-commerciali.mjs';
 import { distanza } from './motore-economico.mjs';
 
 export const fasce = [
@@ -33,9 +34,9 @@ function totale(valori) {
 }
 
 export function anzianitaAcquisto(copia, oggi) {
-    const acquisto = dataCatalogo(copia.dataAcquisto);
-    const giorni = acquisto && acquisto <= oggi ? distanza(acquisto, oggi) : null;
-    return { giorni, fascia: fascia(giorni) };
+    const { data, convenzionale } = dataAcquistoEffettiva(copia);
+    const giorni = data && data <= oggi ? distanza(data, oggi) : null;
+    return { giorni, fascia: fascia(giorni), convenzionale };
 }
 
 export function preparaMagazzino(copie, oggi = oggiRoma()) {
@@ -49,7 +50,8 @@ export function preparaMagazzino(copie, oggi = oggiRoma()) {
             stima: copia.stato === 'vendita' ? stimaCommerciale(copia, comparabili).valore : null,
             anzianita: anzianitaAcquisto(copia, oggi).fascia,
             cessione: cessione && cessione <= oggi ? cessione : null,
-            durata: giorniVenditaEffettivi(copia, oggi)
+            durata: giorniVenditaEffettivi(copia, oggi),
+            permanenza: permanenzaInVendita(copia, oggi, cessione)
         };
     });
 }
@@ -72,10 +74,13 @@ export function analisiVendite(righe, periodo) {
     const { nelPeriodo, gruppi } = gruppiVendite(righe, periodo);
     const durate = nelPeriodo.map(copia => copia.durata).filter(giorni => giorni !== null).sort((a, b) => a - b);
     const numero = durate.length;
+    const permanenze = nelPeriodo.map(copia => copia.permanenza).filter(Number.isFinite);
     return {
         media: numero ? durate.reduce((somma, giorni) => somma + giorni, 0) / numero : null,
         mediana: numero ? (durate[Math.floor((numero - 1) / 2)] + durate[Math.floor(numero / 2)]) / 2 : null,
         numero,
+        permanenze: permanenze.length,
+        permanenzaMedia: permanenze.length ? permanenze.reduce((totale, giorni) => totale + giorni, 0) / permanenze.length : null,
         mancanti: nelPeriodo.length - numero,
         senzaCessione: gruppi.get('senza-cessione').length,
         fasce: fasce.map(voce => ({
@@ -90,11 +95,13 @@ export function fotografiaMagazzino(righe, data, oggi = oggiRoma()) {
     const inVendita = righe.filter(copia => copia.stato === 'vendita');
     const personali = righe.filter(copia => copia.stato === 'collezione');
     const cedute = righe.filter(copia => copia.stato === 'ceduto');
+    const escluse = righe.filter(copiaFuoriCatalogo);
     return {
         numero: inVendita.length,
         personali: personali.length,
         cedute: cedute.length,
-        altriStati: righe.length - inVendita.length - personali.length - cedute.length,
+        escluse: escluse.length,
+        altriStati: righe.length - inVendita.length - personali.length - cedute.length - escluse.length,
         immobilizzato: totale(inVendita.map(copia => copia.costo)),
         personale: totale(personali.map(copia => copia.costo)),
         stimato: totale(inVendita.map(copia => copia.stima)),

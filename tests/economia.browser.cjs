@@ -43,7 +43,9 @@ assert.equal(await card('ROI').locator('strong').innerText(),'50 %');
 assert.equal(await card('Saldo di cassa').locator('strong').innerText(),'25 €');
 assert.match(await p.locator('#stato-periodo').innerText(),/2026-01-15/);
 const letture=await p.evaluate(()=>letture);
-await p.locator('#grafici-economia article').first().getByRole('button',{name:/2026-02-03 · Acquisti/}).click();
+const primoGrafico = p.locator('#grafici-economia article').first();
+await primoGrafico.locator('input[type="range"]').fill('2');
+await primoGrafico.getByRole('button',{name:/Acquisti · 2026-02-03/}).click();
 assert.equal(await p.locator('.libro').count(),1);
 assert.match(await p.locator('.libro').innerText(),/Negativa/);
 assert.equal(await p.locator('#filtro-economico').isVisible(),true);
@@ -71,7 +73,7 @@ for(const metrica of ['ricavi','acquisti','margine','roi','cassa']) {
 }
 // Le barre del confronto conservano le date del periodo precedente.
 await p.locator('#metrica-confronto').selectOption('acquisti');
-await p.locator('#grafici-economia article').last().getByRole('button',{name:/Confronto · 2026-01-15/}).click();
+await p.locator('#grafici-economia article').last().getByRole('button',{name:/Periodo di confronto · 2026-01-15/}).click();
 assert.equal(await p.locator('.libro').count(),1);
 assert.match(await p.locator('.libro').innerText(),/Positiva/);
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
@@ -81,9 +83,9 @@ assert.match(await p.locator('#stato-periodo').innerText(),/Anno in corso — da
 assert.match(await p.locator('#stato-periodo').innerText(),/2025-01-01 \/ 2025-02-15/);
 assert.equal(await card('Acquisti').locator('strong').innerText(),'30 €');
 assert.equal(await card('Saldo di cassa').locator('strong').innerText(),'15 €');
-assert.equal(await p.locator('#grafici-economia article').first().getByRole('button').count(),4);
-assert.equal(await p.locator('#grafici-economia article').nth(1).getByRole('button').count(),2);
-assert.match(await p.locator('#grafici-economia article').first().innerText(),/2026-01-01/);
+assert.equal(await p.locator('#grafici-economia article').first().locator('input[type=range]').getAttribute('max'),'1');
+assert.equal(await p.locator('#grafici-economia article').nth(1).locator('svg path').count(),2);
+assert.match(await p.locator('#grafici-economia article').first().innerText(),/2026-02-01/);
 for(const width of [1280,390,320]) {
  await p.setViewportSize({width,height:850});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -93,12 +95,12 @@ assert.match(await p.locator('#stato-periodo').innerText(),/2025-01-01 \/ 2025-1
 assert.doesNotMatch(await p.locator('#stato-periodo').innerText(),/Anno in corso/);
 assert.equal(await card('Ricavi').locator('strong').innerText(),'0 €');
 assert.equal(await card('ROI').locator('strong').innerText(),'Non calcolabile');
-assert.equal(await p.locator('#grafici-economia article').first().getByRole('button').count(),24);
+assert.equal(await p.locator('#grafici-economia article').first().locator('input[type=range]').getAttribute('max'),'11');
 await p.locator('#periodo-anno').fill('2026');
 await p.locator('#periodo-tipo').selectOption('mese');
 assert.equal(await card('Acquisti').locator('strong').innerText(),'20 €');
 assert.equal(await card('Saldo di cassa').locator('strong').innerText(),'25 €');
-assert.equal(await p.locator('#grafici-economia article').first().getByRole('button').count(),30);
+assert.equal(await p.locator('#grafici-economia article').first().locator('input[type=range]').getAttribute('max'),'14');
 await p.evaluate(()=>document.dispatchEvent(new CustomEvent('irenus:catalogo',{detail:[{id:'incompleta',stato:'ceduto',creato:'2026-02-01',prezzoCessione:10}]})));
 assert.equal(await card('Margine lordo realizzato').locator('strong').innerText(),'Non calcolabile');
 assert.match(await p.locator('#copertura-economia').innerText(),/2 date convenzionali/);

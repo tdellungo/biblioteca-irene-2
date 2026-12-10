@@ -30,7 +30,10 @@
     <section class="accesso-riservato" aria-label="Accesso riservato">
         <p id="stato-accesso" role="status">Accesso riservato. Connessione al servizio di accesso…</p>
         <button type="button" id="btn-accedi" hidden>Accedi con Google</button>
+        <label class="ricorda-browser" hidden><input type="checkbox" id="ricorda-browser"> Ricordami su questo browser</label>
         <button type="button" id="btn-esci" hidden>Esci</button>
+        <a id="link-prova" href="?prova=1">Apri il catalogo di prova</a>
+        <a id="link-fine-prova" href="./" hidden>Torna al catalogo reale</a>
         <noscript>Per accedere, abilita JavaScript nel browser.</noscript>
     </section>
     <main id="area-riservata" hidden>
@@ -44,33 +47,39 @@
 
         <section class="stats">
 
-            <div class="stat-card">
+            <button type="button" class="stat-card" data-riepilogo aria-haspopup="dialog">
                 <span>Libri</span>
                 <strong id="stat-total">—</strong>
-            </div>
+            </button>
 
-            <div class="stat-card">
+            <button type="button" class="stat-card" data-riepilogo aria-haspopup="dialog">
                 <span>Titoli</span>
                 <strong id="stat-titoli">—</strong>
-            </div>
+            </button>
 
-            <div class="stat-card">
+            <button type="button" class="stat-card" data-riepilogo aria-haspopup="dialog">
                 <span>Investito</span>
                 <strong id="stat-invest">€—</strong>
-            </div>
+            </button>
 
-            <div class="stat-card">
+            <button type="button" class="stat-card" data-riepilogo aria-haspopup="dialog">
                 <span>Ceduti</span>
                 <strong id="stat-sold">—</strong>
-            </div>
+            </button>
 
-            <div class="stat-card">
+            <button type="button" class="stat-card" data-riepilogo aria-haspopup="dialog">
                 <span>Ricavi</span>
                 <strong id="stat-out">€—</strong>
-            </div>
+            </button>
 
         </section>
 
+
+        <dialog id="dettaglio-riepilogo" aria-labelledby="titolo-riepilogo">
+            <form method="dialog"><button type="submit">← Indietro</button></form>
+            <h2 id="titolo-riepilogo"></h2>
+            <ul id="righe-riepilogo"></ul>
+        </dialog>
 
         <section class="toolbar">
             <button type="button" id="btn-nuova-copia">＋ Nuova copia</button>
@@ -106,6 +115,8 @@
                     data-filter="out">
                     Ceduti
                 </button>
+
+                <button type="button" class="filter-btn" data-filter="escluse">Perse e danneggiate</button>
 
             </div>
 
@@ -182,13 +193,13 @@
                 <div class="cruscotto-griglia">
                     <article class="cruscotto-card" aria-labelledby="grafico-opportunita-0">
                         <h4 id="grafico-opportunita-0">Libri invenduti</h4>
-                        <p>Copie in vendita oggi, per giorni dall’acquisto effettivo.</p>
+                        <p>Copie in vendita oggi, per giorni dall’acquisto o, se la data manca, dal caricamento.</p>
                         <p id="stato-opportunita" role="status">In attesa delle copie del catalogo.</p>
                         <div id="invenduti-opportunita"></div>
                     </article>
                     <article class="cruscotto-card" aria-labelledby="grafico-opportunita-1">
                         <h4 id="grafico-opportunita-1">Priorità commerciali</h4>
-                        <p>Da esaminare le copie acquistate da almeno 90 giorni.</p>
+                        <p>Da esaminare le copie con almeno 90 giorni dall’acquisto o dal caricamento.</p>
                         <div id="priorita-opportunita"></div>
                     </article>
                     <article class="cruscotto-card" aria-labelledby="grafico-opportunita-2">

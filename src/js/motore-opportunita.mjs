@@ -4,7 +4,7 @@ import { anzianitaAcquisto, fasce, importoNonNegativo } from './motore-magazzino
 export function analizzaOpportunita(copie, oggi = oggiRoma()) {
     const vendite = indicizzaVenditeComparabili(copie, oggi);
     const inVendita = copie.filter(copia => copia.stato === 'vendita').map(copia => {
-        const { giorni, fascia } = anzianitaAcquisto(copia, oggi);
+        const { giorni, fascia, convenzionale } = anzianitaAcquisto(copia, oggi);
         const stima = stimaCommerciale(copia, vendite);
         return {
             id: copia.id,
@@ -12,6 +12,7 @@ export function analizzaOpportunita(copie, oggi = oggiRoma()) {
             autore: copia.autore,
             giorni,
             fascia,
+            convenzionale,
             costo: importoNonNegativo(copia.prezzoAcquisto),
             base: stima.valore,
             fonte: stima.storico !== null ? 'Vendite comparabili' : stima.manuale !== null ? 'Stima manuale' : null,

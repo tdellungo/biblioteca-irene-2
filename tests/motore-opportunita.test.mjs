@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analizzaOpportunita } from '../src/js/motore-opportunita.mjs';
 import { preparaMagazzino, selezionaCopieMagazzino } from '../src/js/motore-magazzino.mjs';
-import { sposta } from '../src/js/motore-economico.mjs';
+import { distanza, sposta } from '../src/js/motore-economico.mjs';
 
 const oggi = '2026-12-07';
 const vendita = (id, altri = {}) => ({ id, titolo: id, stato: 'vendita', ...altri });
 
-test('priorità da 90 giorni effettivi, con ordine stabile e costi ignoti distinti', () => {
+test('priorità da 90 giorni, anche da caricamento, con ordine stabile e costi ignoti distinti', () => {
     const copie = [
         vendita('89', { dataAcquisto: sposta(oggi, -89) }),
         vendita('90-a', { dataAcquisto: sposta(oggi, -90), prezzoAcquisto: 0 }),
@@ -21,8 +21,8 @@ test('priorità da 90 giorni effettivi, con ordine stabile e costi ignoti distin
     ];
     const dati = analizzaOpportunita(copie, oggi);
     assert.deepEqual(dati.priorita.map(({ id, giorni, costo }) => [id, giorni, costo]),
-        [['365', 365, null], ['90-a', 90, 0], ['90-b', 90, null]]);
-    assert.deepEqual(dati.fasce.map(voce => voce.numero), [1, 2, 0, 1, 3]);
+        [['vecchia senza data', distanza('2010-01-01', oggi), null], ['365', 365, null], ['90-a', 90, 0], ['90-b', 90, null]]);
+    assert.deepEqual(dati.fasce.map(voce => voce.numero), [1, 2, 0, 2, 2]);
     for (const { id, numero } of dati.fasce) {
         assert.equal(selezionaCopieMagazzino(preparaMagazzino(copie, oggi), { tipo: 'anzianita', fascia: id }).length, numero);
     }

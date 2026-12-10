@@ -1,17 +1,17 @@
-import { uidAmministratore } from "./accesso-config.mjs";
+import * as configurazione from "./accesso-config.mjs";
 import { editorCopertina, haBozzaCopertina, cancellaBozzeCopertina } from "./editor-copertina.mjs";
 import { corrisponde } from "./motore-economico.mjs";
 import { apriNuovaCopia } from "./nuova-copia.mjs";
-import { importo, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale, suggerisciPrezzo } from "./dati-commerciali.mjs";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-app.js";
-import {
-    getFirestore,
-    collection,
-    getDocsFromServer,
-    doc,
-    updateDoc,
-    addDoc
-} from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
+import { importo, oggiRoma, dataCatalogo, dataAcquistoEffettiva, dataCessioneEffettiva, descriviData, indicizzaVenditeComparabili, stimaCommerciale, suggerisciPrezzo } from "./dati-commerciali.mjs";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import * as firestore from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { statoCopia, copiaFuoriCatalogo, patchStato } from "./stato-copia.mjs";
+
+const { getFirestore, collection, getDocsFromServer, doc, onSnapshot } = firestore;
+const prova = new URLSearchParams(location.search).get("prova") === "1";
+const solaLettura = configurazione.solaLettura === true && !prova;
+const { uidAmministratore, hashUidAmministratore } = configurazione;
+
 
 const escapeHTML = valore => String(valore ?? "").replace(/[&<>"']/g, carattere => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -27,10 +27,30 @@ const firebaseConfig = {
 };
 
 
-const fbApp = initializeApp(firebaseConfig);
-const db = getFirestore(fbApp);
-const libriCol = collection(db, "libri");
+const fbApp = prova ? null : initializeApp(firebaseConfig);
+const db = prova ? null : getFirestore(fbApp);
+const libriCol = prova ? null : collection(db, "libri");
 
+async function aggiornaCopia(id, dati, originale) {
+    if (solaLettura) throw new Error("Il catalogo è in sola lettura.");
+    const prepara = copia => dati.stato === undefined ? dati : { ...dati, ...patchStato(copia, dati.stato) };
+    if (prova) return prepara(originale);
+    const riferimento = doc(db, "libri", id);
+    if (dati.stato !== undefined && firestore.runTransaction) {
+        return firestore.runTransaction(db, async transazione => {
+            const copia = await transazione.get(riferimento);
+            if (!copia.exists() || (copia.data().stato || 'collezione') !== (originale.stato || 'collezione')) {
+                throw new Error("Lo stato della copia è cambiato. Riapri la scheda prima di salvare.");
+            }
+            const modifiche = prepara(copia.data());
+            transazione.update(riferimento, modifiche);
+            return modifiche;
+        });
+    }
+    const modifiche = prepara(originale);
+    await firestore.updateDoc(riferimento, modifiche);
+    return modifiche;
+}
 
 let libri = [];
 let filtro = "all";
@@ -47,6 +67,7 @@ function pulisciSessione() {
     const precedente = sessione;
     sessione = null;
     precedente?.annulla.abort();
+    precedente?.sgancia?.();
     document.querySelector("#area-riservata").hidden = true;
     const badge = document.querySelector("#sync-badge");
     badge.hidden = true;
@@ -55,6 +76,7 @@ function pulisciSessione() {
     libri = [];
     filtro = "all";
     filtroEconomico = null;
+    document.querySelector("#dettaglio-riepilogo")?.close();
     delete window.datiEdizioneDaUniformare;
     cancellaBozzeCopertina();
     document.querySelectorAll(".scheda-overlay, #pannello-coerenza").forEach(nodo => nodo.remove());
@@ -75,30 +97,81 @@ async function avviaAccesso() {
     const stato = document.querySelector("#stato-accesso");
     const accedi = document.querySelector("#btn-accedi");
     const esci = document.querySelector("#btn-esci");
-    if (typeof uidAmministratore !== "string" || !uidAmministratore.trim()) {
+    const ricorda = document.querySelector("#ricorda-browser");
+    document.querySelector("#link-prova").hidden = !solaLettura || prova;
+    document.querySelector("#link-fine-prova").hidden = !prova;
+    if (prova) {
+        const utente = {};
+        auth = { currentUser: utente };
+        sessione = { utente, annulla: new AbortController() };
+        libri = [
+            { id: 'prova-1', titolo: 'Copia di esempio', stato: 'collezione' },
+            { id: 'prova-2', titolo: 'Seconda copia di esempio', stato: 'vendita' }
+        ];
+        stato.textContent = "Catalogo di prova. Le modifiche si perdono ricaricando la pagina.";
+        document.querySelector("#area-riservata").hidden = false;
+        document.querySelector("#btn-esporta-catalogo").hidden = true;
+        await mostraCatalogoCorrente();
+        return;
+    }
+    const usaHash = /^[a-f0-9]{64}$/.test(hashUidAmministratore ?? "");
+    if (!usaHash && !uidAmministratore?.trim()) {
         stato.textContent = "Accesso riservato: amministratore non configurato.";
         return;
     }
     try {
-        const { initializeAuth, inMemoryPersistence, browserPopupRedirectResolver,
+        const { initializeAuth, inMemoryPersistence, browserLocalPersistence, setPersistence, browserPopupRedirectResolver,
             onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } =
-            await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js");
-        auth = initializeAuth(fbApp, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
+            await import("https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js");
+        auth = initializeAuth(fbApp, { persistence: [browserLocalPersistence, inMemoryPersistence].filter(Boolean),
+            popupRedirectResolver: browserPopupRedirectResolver });
+        async function scegliPersistenza() {
+            if (!setPersistence) return;
+            accedi.disabled = true;
+            ricorda.disabled = true;
+            let pronta = false;
+            try {
+                await setPersistence(auth, ricorda.checked ? browserLocalPersistence : inMemoryPersistence);
+                pronta = true;
+            } catch {
+                ricorda.checked = false;
+                try {
+                    await setPersistence(auth, inMemoryPersistence);
+                    pronta = true;
+                    stato.textContent = "La sessione potrà restare aperta solo in questa pagina.";
+                } catch {
+                    stato.textContent = "Impossibile impostare la sessione. Ricarica la pagina.";
+                }
+            } finally {
+                ricorda.disabled = false;
+                accedi.disabled = !pronta;
+            }
+        }
+        ricorda.addEventListener("change", scegliPersistenza);
         onAuthStateChanged(auth, async utente => {
             const revisione = ++revisioneAccesso;
             pulisciSessione();
             accedi.hidden = Boolean(utente);
             esci.hidden = !utente;
+            ricorda.closest("label").hidden = Boolean(utente);
             if (!utente) {
                 stato.textContent = "Catalogo riservato. Accedi con il tuo account autorizzato.";
-                return;
-            }
-            if (utente.uid !== uidAmministratore) {
-                stato.textContent = "Accesso negato: questo account non è autorizzato.";
+                ricorda.checked = false;
+                await scegliPersistenza();
                 return;
             }
             stato.textContent = "Verifica dell’accesso…";
             try {
+                let autorizzato = utente.uid === uidAmministratore;
+                if (usaHash) {
+                    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(utente.uid));
+                    autorizzato = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("") === hashUidAmministratore;
+                }
+                if (revisione !== revisioneAccesso || auth.currentUser !== utente) return;
+                if (!autorizzato) {
+                    stato.textContent = "Accesso negato: questo account non è autorizzato.";
+                    return;
+                }
                 const { signInProvider } = await utente.getIdTokenResult();
                 if (revisione !== revisioneAccesso || auth.currentUser !== utente) return;
                 if (signInProvider !== "google.com") {
@@ -106,7 +179,7 @@ async function avviaAccesso() {
                     return;
                 }
                 sessione = { utente, annulla: new AbortController() };
-                stato.textContent = "Accesso amministratore attivo.";
+                stato.textContent = solaLettura ? "Catalogo in sola lettura." : "Accesso amministratore attivo.";
                 document.querySelector("#area-riservata").hidden = false;
                 document.querySelector("#sync-badge").hidden = false;
                 await caricaLibri(sessione);
@@ -124,7 +197,9 @@ async function avviaAccesso() {
             accedi.disabled = true;
             stato.textContent = "Apertura dell’accesso Google…";
             try {
-                await signInWithPopup(auth, new GoogleAuthProvider());
+                const provider = new GoogleAuthProvider();
+                provider.setCustomParameters?.({ prompt: "select_account" });
+                await signInWithPopup(auth, provider);
             } catch {
                 if (!auth.currentUser) stato.textContent = "Accesso Google non completato. Riprova.";
             } finally {
@@ -161,43 +236,53 @@ document.addEventListener('irenus:torna-inizio', () => {
     document.querySelector('[data-filter="all"]').click();
 });
 
+function mostraCatalogoCorrente() {
+    aggiornaStatistiche();
+    mostraLibri();
+}
+
 async function caricaLibri(corrente) {
     if (!sessioneValida(corrente)) return;
     const catalogo = document.querySelector(".catalogo");
     const badge = document.querySelector("#sync-badge");
-    try {
-        const snapshot = await getDocsFromServer(libriCol);
+    function ricevi(snapshot) {
         if (!sessioneValida(corrente)) return;
+        if (snapshot.metadata?.fromCache) {
+            badge.textContent = "● In attesa del server";
+            badge.classList.remove("online");
+            return;
+        }
+        if (snapshot.metadata?.hasPendingWrites) return;
         libri = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
-
         badge.textContent = "● Sincronizzato";
+        badge.classList.remove("offline");
         badge.classList.add("online");
-
-        aggiornaStatistiche();
-        mostraLibri();
-
-    } catch (errore) {
-
+        mostraCatalogoCorrente();
+    }
+    function fallita(errore) {
         if (!sessioneValida(corrente)) return;
         console.error("Errore nel caricamento:", errore);
-
+        if (errore.code === "permission-denied") {
+            pulisciSessione();
+            document.querySelector("#stato-accesso").textContent = "Accesso al catalogo revocato. Esci e accedi di nuovo.";
+            return;
+        }
         badge.textContent = "● Errore connessione";
+        badge.classList.remove("online");
         badge.classList.add("offline");
-
-        catalogo.innerHTML = `
-            <div class="empty-state">
-                <h2>Impossibile caricare il catalogo</h2>
-                <p>Controlla la connessione e riprova.</p>
-            </div>
-        `;
+        if (!libri.length) catalogo.textContent = "Impossibile caricare il catalogo. Controlla la connessione e riprova.";
+    }
+    if (onSnapshot) {
+        corrente.sgancia = onSnapshot(libriCol, { includeMetadataChanges: true }, ricevi, fallita);
+    } else {
+        try { ricevi(await getDocsFromServer(libriCol)); } catch (errore) { fallita(errore); }
     }
 }
-
 
 // Il backup usa l’identità della sessione e le regole Firestore.
 async function esportaCatalogoJSON(evento) {
     const corrente = sessione;
-    if (!sessioneValida(corrente)) return;
+    if (prova || !sessioneValida(corrente)) return;
     const pulsante = evento.currentTarget;
     const stato = document.querySelector("#stato-backup");
     pulsante.disabled = true;
@@ -298,17 +383,16 @@ function aggiornaStatistiche() {
     window.irenusCopie = libri;
     document.dispatchEvent(new CustomEvent('irenus:catalogo', { detail: libri }));
 
-    const totale = libri.length;
+    const attivi = libri.filter(libro => !copiaFuoriCatalogo(libro));
+    const totale = attivi.length;
 
     const titoli = new Set(
-        libri.map(libro =>
-            (libro.titolo || "").trim().toLowerCase()
-        )
+        attivi.map(chiaveTitolo)
     );
 
     const investito = libri.reduce(
         (totale, libro) =>
-            totale + (parseFloat(libro.prezzoAcquisto) || 0),
+            totale + (costoRiepilogo(libro, "prezzoAcquisto") ?? 0),
         0
     );
 
@@ -318,7 +402,7 @@ function aggiornaStatistiche() {
 
     const ricavi = ceduti.reduce(
         (totale, libro) =>
-            totale + (parseFloat(libro.prezzoCessione) || 0),
+            totale + (costoRiepilogo(libro, "prezzoCessione") ?? 0),
         0
     );
 
@@ -338,6 +422,57 @@ function aggiornaStatistiche() {
         "€" + ricavi.toFixed(0);
 }
 
+
+const euroRiepilogo = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const chiaveTitolo = libro => String(libro.titolo || '').trim().toLocaleLowerCase('it');
+function costoRiepilogo(libro, campo) {
+    const costo = importo(libro[campo]);
+    return costo !== null && costo >= 0 ? costo : null;
+}
+
+document.querySelectorAll('[data-riepilogo]').forEach(pulsante => pulsante.addEventListener('click', () => {
+    if (!sessioneValida(sessione)) return;
+    const dialogo = document.getElementById('dettaglio-riepilogo');
+    const righe = document.getElementById('righe-riepilogo');
+    const id = pulsante.querySelector('strong').id;
+    const campo = { 'stat-invest': 'prezzoAcquisto', 'stat-out': 'prezzoCessione' }[id];
+    const cedute = id === 'stat-sold' || id === 'stat-out';
+    const selezionate = libri.filter(libro => {
+        if (cedute && libro.stato !== 'ceduto') return false;
+        return campo ? costoRiepilogo(libro, campo) !== null : !copiaFuoriCatalogo(libro);
+    });
+    const titoli = new Map();
+    righe.replaceChildren();
+    document.getElementById('titolo-riepilogo').textContent = pulsante.querySelector('span').textContent;
+    for (const libro of selezionate) {
+        const titolo = libro.titolo || 'Senza titolo';
+        if (id === 'stat-titoli') {
+            const chiave = chiaveTitolo(libro);
+            const gruppo = titoli.get(chiave) ?? { titolo, copie: 0 };
+            gruppo.copie++;
+            titoli.set(chiave, gruppo);
+            continue;
+        }
+        const riga = document.createElement('li');
+        const apri = document.createElement('button');
+        apri.type = 'button';
+        apri.textContent = campo ? `${titolo} · ${euroRiepilogo.format(costoRiepilogo(libro, campo))}` : titolo;
+        apri.addEventListener('click', () => { dialogo.close(); mostraScheda(libro.id); });
+        riga.append(apri);
+        righe.append(riga);
+    }
+    for (const { titolo, copie } of titoli.values()) {
+        const riga = document.createElement('li');
+        riga.textContent = `${titolo} · ${copie} ${copie === 1 ? 'copia' : 'copie'}`;
+        righe.append(riga);
+    }
+    if (!righe.childElementCount) {
+        const riga = document.createElement('li');
+        riga.textContent = 'Nessuna copia da mostrare.';
+        righe.append(riga);
+    }
+    dialogo.showModal();
+}));
 
 function sorgenteCopertina(valore) {
     if (typeof valore !== "string") return null;
@@ -405,7 +540,8 @@ function mostraLibri() {
         const stato = libro.stato || "collezione";
 
         const passaFiltro =
-            filtro === "all" ||
+            (filtro === "all" && !copiaFuoriCatalogo(libro)) ||
+            (filtro === "escluse" && copiaFuoriCatalogo(libro)) ||
             (filtro === "in" && stato === "collezione") ||
             (filtro === "vendita" && stato === "vendita") ||
             (filtro === "out" && stato === "ceduto");
@@ -463,6 +599,7 @@ function mostraLibri() {
             etichettaStato =
                 `<span class="tag vendita">In vendita</span>`;
         }
+        if (copiaFuoriCatalogo(libro)) etichettaStato = `<span class="tag">${statoCopia(libro)}</span>`;
 
 
         const scheda = document.createElement("article");
@@ -603,7 +740,7 @@ if (valoreStorico !== null) {
     `;
 }
 
-        let statoLabel = "In collezione";
+        const statoLabel = statoCopia(libro);
 
 
     const scheda = document.createElement("div");
@@ -638,6 +775,7 @@ if (valoreStorico !== null) {
                     <p class="scheda-autore">
                         ${escapeHTML(libro.autore || "Autore non indicato")}
                     </p>
+                    <p>Data acquisto: ${descriviData(dataAcquistoEffettiva(libro))}</p>
 
                     ${
                         libro.isbn
@@ -944,14 +1082,22 @@ if (valoreStorico !== null) {
     `;
 
 
-    scheda.querySelector('[data-azione="scheda-modifica"]').addEventListener("click", () => modificaLibro(libro.id));
+    const modifica = scheda.querySelector('[data-azione="scheda-modifica"]');
+    modifica.hidden = solaLettura;
+    modifica.addEventListener("click", () => modificaLibro(libro.id));
     const intestazione = scheda.querySelector(".scheda-header");
 
     function mostraEditorCopertina(opzioni) {
         const coverVista = libro.cover;
         const editor = editorCopertina(id, async cover => {
-            const { runTransaction } = await import("https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js");
-            if (!sessioneValida(corrente)) return false;
+            if (solaLettura || !sessioneValida(corrente)) return false;
+            if (prova) {
+                const copia = libri.find(libro => libro.id === id);
+                if (!copia || !Object.is(copia.cover, coverVista)) return false;
+                copia.cover = cover;
+                return true;
+            }
+            const { runTransaction } = firestore;
             const riferimento = doc(db, "libri", id);
             const salvata = await runTransaction(db, async transazione => {
                 if (!sessioneValida(corrente)) return false;
@@ -998,13 +1144,15 @@ if (valoreStorico !== null) {
             if (daiFocus) editor.querySelector("input").focus();
         }
 
-        sostituisci.addEventListener("click", () => apriSostituzione(true));
+        sostituisci.addEventListener("click", () => {
+            if (!solaLettura) apriSostituzione(true);
+        });
         aggiungiCopertina(copertina, sorgente, {
             suErrore: () => {
-                if (scheda.isConnected) mostraEditorCopertina();
+                if (scheda.isConnected && !solaLettura) mostraEditorCopertina();
             },
             suCaricamento: () => {
-                if (!scheda.isConnected) return;
+                if (!scheda.isConnected || solaLettura) return;
                 if (haBozzaCopertina(id)) apriSostituzione(false);
                 else {
                     sostituisci.hidden = false;
@@ -1013,7 +1161,7 @@ if (valoreStorico !== null) {
             }
         });
         intestazione.prepend(copertina);
-    } else {
+    } else if (!solaLettura) {
         mostraEditorCopertina();
     }
 
@@ -1021,6 +1169,7 @@ if (valoreStorico !== null) {
 };
 
 window.modificaLibro = function(id) {
+    if (solaLettura) return;
 
     const libro = libri.find(libro => libro.id === id);
 
@@ -1311,7 +1460,8 @@ ${
                                 ${libro.stato === "ceduto" ? "selected" : ""}>
                                 Ceduto
                             </option>
-
+                            ${libro.stato !== "ceduto" ? ["perso", "danneggiato"].map(stato =>
+                                `<option value="${stato}" ${libro.stato === stato ? 'selected' : ''}>${statoCopia({ stato })}</option>`).join("") : ""}
                         </select>
 
                     </label>
@@ -1375,6 +1525,11 @@ ${
 
     overlay.querySelector('[data-azione="btn-verifica-edizione"]')?.addEventListener("click", () => verificaEdizione(libro.id));
     overlay.querySelector('[data-azione="torna-da-modifica"]').addEventListener("click", () => mostraScheda(libro.id));
+    const stato = overlay.querySelector('#edit-stato');
+    const dataCessione = overlay.querySelector('#edit-dataCessione');
+    stato.addEventListener('change', () => {
+        if (stato.value === 'ceduto' && !dataCessione.value) dataCessione.value = oggiRoma();
+    });
     overlay.querySelector('[data-azione="btn-salva-modifica"]').addEventListener("click", () => salvaModificaLibro(libro.id));
     document.body.appendChild(overlay);
 };
@@ -1711,10 +1866,7 @@ window.anteprimaUniformazioneEdizione = async function() {
 
         for (const copia of copieDaUniformare) {
             if (!sessioneValida(corrente)) return;
-            await updateDoc(
-                doc(db, "libri", copia.id),
-                dati
-            );
+            await aggiornaCopia(copia.id, dati);
 
             if (!sessioneValida(corrente)) return;
             const indice = libri.findIndex(
@@ -1852,7 +2004,7 @@ function mostraControlloCoerenza() {
             <ul style="padding-left:20px;margin:8px 0">
                 ${anomalia.discrepanze.map(d => `<li><strong>${escapeHTML(d.campo)}</strong> — ${d.tipo === "discordante" ? "Valori discordanti" : "Dati incompleti"}: ${escapeHTML(d.valori.join(" / "))}${d.tipo === "incompleto" ? " (altre copie senza dato)" : ""}</li>`).join("")}
             </ul>
-            <button type="button" class="verifica-anomalia" data-id="${escapeHTML(anomalia.idCopie[0])}" style="margin-top:8px;padding:9px 14px;cursor:pointer">🔎 Verifica edizione</button>
+            <button type="button" class="verifica-anomalia" data-id="${escapeHTML(anomalia.idCopie[0])}" style="margin-top:8px;padding:9px 14px;cursor:pointer">${solaLettura ? "Apri scheda" : "🔎 Verifica edizione"}</button>
         </article>
     `).join("");
 
@@ -1873,8 +2025,11 @@ function mostraControlloCoerenza() {
         pulsante.addEventListener("click", () => {
             const id = pulsante.dataset.id;
             overlay.remove();
-            window.modificaLibro(id);
-            window.verificaEdizione(id);
+            if (solaLettura) window.mostraScheda(id);
+            else {
+                window.modificaLibro(id);
+                window.verificaEdizione(id);
+            }
         });
     });
     overlay.querySelector("#chiudi-controllo-coerenza").addEventListener("click", () => overlay.remove());
@@ -1976,10 +2131,8 @@ window.salvaModificaLibro = async function(id) {
 
     try {
 
-        await updateDoc(
-            doc(db, "libri", id),
-            dati
-        );
+        if (!dati.stato || dati.stato === (originale.stato || 'collezione')) delete dati.stato;
+        const modifiche = await aggiornaCopia(id, dati, originale);
 
 
         if (!sessioneValida(corrente)) return;
@@ -1992,7 +2145,7 @@ window.salvaModificaLibro = async function(id) {
 
             libri[indice] = {
                 ...libri[indice],
-                ...dati
+                ...modifiche
             };
 
         }
@@ -2055,17 +2208,18 @@ document
     });
 
 
+document.querySelector("#btn-nuova-copia").hidden = solaLettura;
 avviaAccesso();
 
 // Nessuna scrittura all'apertura: addDoc è raggiunto solo dall'invio esplicito del modulo.
 document.querySelector('#btn-nuova-copia')?.addEventListener('click', () => {
     const corrente = sessione;
-    if (!sessioneValida(corrente)) return;
+    if (solaLettura || !sessioneValida(corrente)) return;
     apriNuovaCopia(async dati => {
         if (!sessioneValida(corrente)) return;
-        const riferimento = await addDoc(libriCol, dati);
+        const riferimento = prova ? { id: crypto.randomUUID() } : await firestore.addDoc(libriCol, dati);
         if (!sessioneValida(corrente)) return;
-        libri.push({ ...dati, id: riferimento.id });
+        if (!libri.some(libro => libro.id === riferimento.id)) libri.push({ ...dati, id: riferimento.id });
         aggiornaStatistiche();
         mostraLibri();
     });

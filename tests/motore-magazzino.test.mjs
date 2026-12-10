@@ -31,7 +31,7 @@ test('anzianità: tutti i confini, data futura, data invalida e creato convenzio
     }));
     acquisti.push({ stato: 'vendita', creato: '2021-01-01' }, { stato: 'vendita', dataAcquisto: '2025-02-29' });
     const attuale = fotografiaMagazzino(preparaMagazzino(acquisti, oggi), oggi, oggi);
-    assert.deepEqual(attuale.fasce.map(voce => voce.numero), [2, 2, 2, 2, 3]);
+    assert.deepEqual(attuale.fasce.map(voce => voce.numero), [2, 2, 2, 3, 2]);
 });
 
 test('vendite: mediana e media, confronto di cessioni effettive e date non determinabili', () => {

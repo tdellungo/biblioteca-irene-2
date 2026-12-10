@@ -75,7 +75,7 @@ await p.getByRole('button',{name:'＋ Nuova copia',exact:true}).click();
 await p.locator('[name=titolo]').fill('Nuova sintetica');
 await p.locator('[name=dataAcquisto]').fill('2024-12-02');
 await p.locator('[name=prezzoAcquisto]').fill('0');
-await p.locator('[type=submit]').evaluate(el=>{el.click();el.click();el.form.requestSubmit();});
+await p.locator('#nuova-copia [type=submit]').evaluate(el=>{el.click();el.click();el.form.requestSubmit();});
 await p.waitForTimeout(600);
 assert.equal(await p.evaluate(()=>scritture.filter(s=>s.tipo==='add').length),1);
 assert.equal(await p.evaluate(()=>scritture.find(s=>s.tipo==='add').dati.dataAcquisto),'2024-12-02');

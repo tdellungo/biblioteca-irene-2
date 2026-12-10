@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as comuni from '../src/js/dati-commerciali.mjs';
+import * as stati from '../src/js/stato-copia.mjs';
 import { corrisponde } from '../src/js/motore-economico.mjs';
 
 async function applicazione(copia) {
@@ -24,7 +25,10 @@ async function applicazione(copia) {
         createElement() { const nodo = elemento(); overlay.push(nodo); return nodo; },
         body: { appendChild() {} }
     };
-    const contesto = vm.createContext({ ...comuni, editorCopertina: () => ({}), corrisponde, document, console, CustomEvent: class { constructor(nome, dati) { this.detail=dati?.detail; } },
+    const aggiorna = async (riferimento, dati) => scritture.push({ riferimento, dati });
+    const contesto = vm.createContext({
+        ...stati, ...comuni, configurazione: {}, URLSearchParams, location: { search: '' },
+        firestore: { initializeApp() {}, getFirestore() {}, collection() {}, doc: (...args) => args, updateDoc: aggiorna }, editorCopertina: () => ({}), corrisponde, document, console, CustomEvent: class { constructor(nome, dati) { this.detail=dati?.detail; } },
         initializeApp() {}, getFirestore() {}, collection() {},
         updateDoc: async (riferimento, dati) => scritture.push({ riferimento, dati }),
         addDoc() { throw new Error('Creazione inattesa'); }, doc: (...args) => args,

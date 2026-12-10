@@ -86,8 +86,8 @@ function aggiorna(copie) {
     distribuzione(document.getElementById('invenduti-opportunita'), dati.fasce, oggi);
     const priorita = document.getElementById('priorita-opportunita');
     elenco(priorita, dati.priorita,
-        copia => `Da esaminare: ${copia.giorni} giorni dall’acquisto. Costo di acquisto: ${copia.costo === null ? 'non disponibile' : euro.format(copia.costo)}.`,
-        'Nessuna copia in vendita con almeno 90 giorni documentati dall’acquisto.', Number(priorita.dataset.pagina || 0));
+        copia => `Da esaminare: ${copia.giorni} giorni ${copia.convenzionale ? "dal caricamento nel catalogo" : "dall’acquisto"}. Costo di acquisto: ${copia.costo === null ? 'non disponibile' : euro.format(copia.costo)}.`,
+        'Nessuna copia in vendita con almeno 90 giorni dall’acquisto o dal caricamento.', Number(priorita.dataset.pagina || 0));
     const prezzi = document.getElementById('prezzi-opportunita');
     elenco(prezzi, dati.inVendita,
         copia => copia.base === null ? 'Valore base non disponibile.'
