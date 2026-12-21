@@ -39,27 +39,45 @@ section {
 
 .stats {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 15px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px;
+    padding: 1px;
+    overflow: hidden;
+    background: #e4e9ec;
+    border-radius: 17px;
 }
 
 .stat-card {
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    padding: 18px;
+    position: relative;
+    min-width: 0;
+    min-height: 84px;
+    padding: 14px 28px 14px 14px;
+    border: 0;
+    background: #fff;
+    color: #233344;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
 }
 
-.stat-card span {
-    display: block;
-    color: #666;
-    font-size: 14px;
-    margin-bottom: 8px;
+.stat-card::after {
+    content: '';
+    position: absolute;
+    top: 20px;
+    right: 14px;
+    width: 7px;
+    height: 7px;
+    border-top: 2px solid #5d7580;
+    border-right: 2px solid #5d7580;
+    transform: rotate(45deg);
 }
 
-.stat-card strong {
-    font-size: 24px;
-}
+.stat-card:hover, .stat-card:focus-visible { background: #f0f7f8; }
+.stat-card:focus-visible { outline: 2px solid #176da1; outline-offset: -3px; }
+.stat-card span { display: block; color: #4a5b66; font-size: .875rem; margin-bottom: 5px; }
+.stat-card strong { font-size: clamp(1.05rem, 3.2vw, 1.5rem); overflow-wrap: anywhere; }
+#apri-ricavi { color: #155e63; background: #f1f8f8; }
+#apri-ricavi:hover, #apri-ricavi:focus-visible { background: #e6f2f4; }
 
 
 /* =========================
@@ -407,8 +425,10 @@ footer {
     }
 
     .stats {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
+    #apri-ricavi { grid-column: 1 / -1; }
 
     .libro {
         flex-direction: column;
@@ -635,19 +655,18 @@ footer {
 .cruscotto, .cruscotto * { box-sizing: border-box; }
 .cruscotto h2 { margin-top: 0; }
 .cruscotto p { line-height: 1.5; }
-.controlli-periodo { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; background: #f3f5f7; border-radius: 8px; }
-.controlli-periodo label { display: flex; flex-direction: column; gap: 8px; flex: 1 1 180px; min-width: 0; }
-.controlli-periodo input, .controlli-periodo select { width: 100%; min-width: 0; min-height: 44px; padding: 8px; font: inherit; }
-#stato-periodo { flex-basis: 100%; margin: 0; color: #46535f; }
+.controlli-periodo { display: flex; padding: 8px 0; }
+.controlli-periodo label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.controlli-periodo select { min-width: 8rem; min-height: 44px; padding: 8px; border: 1px solid #c9d7db; border-radius: 10px; background: #fff; font: inherit; }
+#stato-periodo { color: #46535f; }
 .cruscotto-pannello { padding: 20px 0 0; margin-bottom: 0; }
 .cruscotto-griglia { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
-.cruscotto-card { min-width: 0; border: 1px solid #d7dce1; border-radius: 8px; padding: 16px; }
+.cruscotto-card { min-width: 0; background: #fff; border: 1px solid #e0e7eb; border-radius: 16px; padding: 16px; }
 .cruscotto-card h4 { margin: 0; font-size: 1.1rem; }
 .grafico-futuro { display: grid; place-items: center; min-height: 180px; padding: 16px; text-align: center; border: 1px dashed #8795a1; background: #f8f9fa; color: #46535f; border-radius: 6px; }
 @media (max-width: 600px) {
     .cruscotto { padding: 16px; }
     .vista-nav button, .cruscotto-nav button { flex: 1 1 auto; }
-    .controlli-periodo label { flex-basis: 100%; }
 }
 
 #indicatori-economia { margin-bottom: 20px; }
@@ -669,8 +688,79 @@ footer {
 .barra-valore.negativa { left: auto; right: 50%; }
 .grafico-economico select { width: 100%; min-height: 44px; margin: 8px 0; font: inherit; }
 
-#indicatori-magazzino { margin-bottom: 20px; }
-#indicatori-magazzino article > strong { display: block; font-size: 1.5rem; margin-top: 12px; }
+#indicatori-magazzino {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    padding: 1px;
+    background: #e4e9ec;
+    border-radius: 17px;
+    overflow: hidden;
+}
+
+#indicatori-magazzino article { padding: clamp(10px, 2.8vw, 20px); border: 0; border-radius: 0; }
+#indicatori-magazzino h4 { font-size: .9rem; color: #46535f; }
+#indicatori-magazzino strong {
+    display: block;
+    margin-top: 7px;
+    color: #233344;
+    font-size: clamp(.95rem, 4vw, 1.45rem);
+    overflow-wrap: anywhere;
+}
+#indicatori-magazzino p { margin: 4px 0 0; font-size: .8rem; color: #46535f; }
+@media (max-width: 700px) {
+    #indicatori-magazzino { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vista-cruscotto-attiva .header { padding: 14px 12px; margin-bottom: 8px; }
+    .vista-cruscotto-attiva .identita-sito h1 { margin: 0; font-size: 1.25rem; }
+    .vista-cruscotto-attiva .identita-sito p { display: none; }
+    .vista-cruscotto-attiva .vista-nav,
+    .vista-cruscotto-attiva .cruscotto-nav { gap: 5px; margin-bottom: 12px; }
+    .vista-cruscotto-attiva .vista-nav button,
+    .vista-cruscotto-attiva .cruscotto-nav button {
+        flex: 1 1 0;
+        padding-inline: 5px;
+        min-width: 0;
+    }
+    .vista-cruscotto-attiva .cruscotto-pannello { padding-top: 6px; }
+    .vista-cruscotto-attiva #titolo-cruscotto,
+    .vista-cruscotto-attiva #titolo-magazzino { margin-bottom: 12px; }
+    .vista-cruscotto-attiva .accesso-riservato { margin: 0 auto; padding: 8px 12px; }
+    .vista-cruscotto-attiva .accesso-riservato:has(#btn-esci:not([hidden])) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px 12px;
+    }
+    .vista-cruscotto-attiva .accesso-riservato p { margin: 0; }
+}
+
+
+.periodo-grafico {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 4px;
+    align-items: center;
+    margin: 8px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #e4e9ec;
+    text-align: center;
+    font-weight: 600;
+    color: #364d5b;
+}
+.periodo-grafico button {
+    min-height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: #f0f5f6;
+    color: #214e5b;
+    font: 1.5rem/1 Arial, sans-serif;
+    cursor: pointer;
+}
+.periodo-grafico button:disabled { opacity: .4; cursor: default; }
+.scorrimento-periodo { touch-action: pan-y pinch-zoom; }
+#ricavi-periodo:focus { outline: 2px solid #155e63; outline-offset: 3px; }
+
 .fasce-magazzino { margin-top: 16px; }
 .riga-magazzino:disabled { cursor: default; }
 .pista-magazzino { display: block; height: 12px; background: #edf0f2; }
@@ -821,19 +911,6 @@ footer {
 
 .accesso-riservato p { margin: 0 0 8px; }
 .accesso-riservato button { min-height: 44px; }
-
-.stat-card[data-riepilogo] {
-    min-width: 0;
-    color: inherit;
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
-}
-
-.stat-card[data-riepilogo]:focus-visible {
-    outline: 3px solid #176da1;
-    outline-offset: 2px;
-}
 
 #dettaglio-riepilogo {
     width: min(36rem, calc(100% - 2rem));

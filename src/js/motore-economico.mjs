@@ -8,7 +8,7 @@ function annoPrima(g) {
     if(d.getUTCMonth()!==mese) d.setUTCDate(0);
     return iso(d);
 }
-export function periodi({tipo, valore, dal, al, confronto='precedente'}, oggi=oggiRoma()) {
+export function periodi({tipo, valore, dal, al, confronto='precedente', includiFinoAOggi=false}, oggi=oggiRoma()) {
     let inizio,fine,primaInizio,primaFine;
     if(tipo==='mese') {
         inizio=valore+'-01'; const d=new Date(inizio+'T00:00:00Z');
@@ -33,7 +33,7 @@ export function periodi({tipo, valore, dal, al, confronto='precedente'}, oggi=og
         primaFine=annoPrima(effettiva);
     } else if(inCorso) {
         const avanzamento=Math.min(distanza(inizio,effettiva),distanza(primaInizio,primaFine));
-        effettiva=sposta(inizio,avanzamento);
+        if (!includiFinoAOggi) effettiva=sposta(inizio,avanzamento);
         primaFine=sposta(primaInizio,avanzamento);
     }
     return {attuale:{inizio,fine:effettiva},precedente:{inizio:primaInizio,fine:primaFine},inCorso};

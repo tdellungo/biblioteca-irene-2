@@ -67,7 +67,7 @@
                 <strong id="stat-sold">—</strong>
             </button>
 
-            <button type="button" class="stat-card" data-riepilogo aria-haspopup="dialog">
+            <button type="button" class="stat-card" id="apri-ricavi">
                 <span>Ricavi</span>
                 <strong id="stat-out">€—</strong>
             </button>
@@ -147,36 +147,23 @@
         </div>
         <section id="vista-cruscotto" class="cruscotto" hidden aria-labelledby="titolo-cruscotto">
             <h2 id="titolo-cruscotto" tabindex="-1">Cruscotto</h2>
-            <p>Economia e Magazzino utilizzano le copie caricate dal catalogo.</p>
             <nav class="cruscotto-nav" aria-label="Sezioni del cruscotto">
                 <button type="button" data-pannello="economia" aria-controls="pannello-economia" aria-pressed="true">Economia</button>
                 <button type="button" data-pannello="magazzino" aria-controls="pannello-magazzino" aria-pressed="false">Magazzino</button>
                 <button type="button" data-pannello="opportunita" aria-controls="pannello-opportunita" aria-pressed="false">Opportunità</button>
             </nav>
-            <form id="controlli-periodo" class="controlli-periodo" aria-label="Periodo e confronto" novalidate>
+            <div class="controlli-periodo">
                 <label>Periodo
                     <select id="periodo-tipo">
                         <option value="settimana">Settimana</option>
                         <option value="mese" selected>Mese</option>
                         <option value="anno">Anno</option>
-                        <option value="personalizzato">Intervallo personalizzato</option>
                     </select>
                 </label>
-                <label data-periodo="settimana" hidden>Settimana <input type="week" id="periodo-settimana" disabled required></label>
-                <label data-periodo="mese">Mese <input type="month" id="periodo-mese" required></label>
-                <label data-periodo="anno" hidden>Anno <input type="number" id="periodo-anno" min="1" max="9999" step="1" disabled required></label>
-                <label data-periodo="personalizzato" hidden>Dal <input type="date" id="periodo-dal" disabled required></label>
-                <label data-periodo="personalizzato" hidden>Al <input type="date" id="periodo-al" disabled required></label>
-                <label>Confronto
-                    <select id="periodo-confronto">
-                        <option value="precedente">Periodo precedente</option>
-                        <option value="anno-precedente">Stesso periodo dell’anno precedente</option>
-                    </select>
-                </label>
-                <p id="stato-periodo" role="status">Controlli predisposti: la selezione non applica ancora filtri o calcoli.</p>
-            </form>
+            </div>
             <section id="pannello-economia" class="cruscotto-pannello" aria-labelledby="titolo-economia">
                 <h3 id="titolo-economia">Economia</h3>
+                <p id="stato-periodo" role="status"></p>
                 <p id="copertura-economia" role="status">In attesa dei dati del catalogo.</p>
                 <p>Margine = ricavi meno costo delle copie cedute. Saldo di cassa = ricavi meno acquisti del periodo; non include un saldo iniziale o spese non registrate.</p>
                 <div id="indicatori-economia" class="cruscotto-griglia"></div>
@@ -184,8 +171,8 @@
             </section>
             <section id="pannello-magazzino" class="cruscotto-pannello" aria-labelledby="titolo-magazzino" hidden>
                 <h3 id="titolo-magazzino">Magazzino</h3>
+                <div id="indicatori-magazzino"></div>
                 <p id="copertura-magazzino" role="status">In attesa dei dati del catalogo.</p>
-                <div id="indicatori-magazzino" class="cruscotto-griglia"></div>
                 <div id="grafici-magazzino" class="cruscotto-griglia"></div>
             </section>
             <section id="pannello-opportunita" class="cruscotto-pannello" aria-labelledby="titolo-opportunita" hidden>

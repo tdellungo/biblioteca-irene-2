@@ -42,18 +42,15 @@ for(const larghezza of [1280,390,320]) {
   await p.getByRole('button',{name:nome,exact:true}).click();
   assert.equal(await p.locator('#pannello-'+id).isVisible(),true);
   assert.equal(await p.locator('.cruscotto-pannello:visible').count(),1);
-  assert.equal(await p.locator('.cruscotto-card:visible').count(),id==='opportunita'?3:id==='economia'?10:11);
+  assert.equal(await p.locator('.cruscotto-card:visible').count(),id==='opportunita'?3:id==='economia'?10:9);
  }
- for(const tipo of ['settimana','mese','anno','personalizzato']) {
+ assert.equal(await p.locator('#periodo-tipo').isVisible(),false);
+ await p.getByRole('button',{name:'Economia',exact:true}).click();
+ for(const tipo of ['settimana','mese','anno']) {
   await p.locator('#periodo-tipo').selectOption(tipo);
-  assert.equal(await p.locator('[data-periodo="'+tipo+'"]:visible').count(),tipo==='personalizzato'?2:1);
+  assert.match(await p.locator('#stato-periodo').innerText(),/Periodo /);
  }
- await p.locator('#periodo-dal').fill('2026-11-10');
- await p.locator('#periodo-al').fill('2026-11-01');
- assert.match(await p.locator('#stato-periodo').innerText(),/Completa il periodo/);
- await p.locator('#periodo-al').fill('2026-11-11');
- await p.locator('#periodo-confronto').selectOption('anno-precedente');
- assert.match(await p.locator('#stato-periodo').innerText(),/Periodo /);
+ await p.getByRole('button',{name:'Opportunità',exact:true}).click();
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'overflow orizzontale a '+larghezza);
  await p.getByRole('button',{name:'Catalogo',exact:true}).click();
  assert.equal(await p.locator('#search-filter').inputValue(),'Libro sintetico');
@@ -61,6 +58,14 @@ for(const larghezza of [1280,390,320]) {
  assert.equal(await p.evaluate(()=>letture),letture);
  assert.equal(await p.evaluate(()=>scritture.length),0);
 }
+await p.locator('#apri-ricavi').click();
+assert.equal(await p.locator('#pannello-economia').isVisible(), true);
+assert.equal(await p.locator('#periodo-tipo').inputValue(), 'mese');
+assert.equal(await p.locator('#ricavi-periodo').evaluate(el => el === document.activeElement), true);
+await p.locator('#btn-indietro').click();
+await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
+await p.getByRole('button',{name:'Opportunità',exact:true}).click();
+await p.getByRole('button',{name:'Catalogo',exact:true}).click();
 // Accesso con tastiera alla navigazione.
 await p.locator('[data-vista="cruscotto"]').focus();
 await p.keyboard.press('Enter');
@@ -85,6 +90,6 @@ assert.equal(await p.evaluate(()=>letture),letture);
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
 assert.equal(await p.locator('#pannello-economia').isVisible(),true);
 assert.deepEqual(errors,[]);
-console.log('PASS cruscotto Chromium: tre sezioni, periodi e confronti, validazione intervallo, tastiera, desktop e mobile 390/320px; catalogo preservato, nessuna rilettura o scrittura Firestore.');
+console.log('PASS cruscotto Chromium: tre sezioni, selettore per periodo, scorciatoia Ricavi, tastiera, desktop e mobile 390/320px; catalogo preservato, nessuna rilettura o scrittura Firestore.');
 }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

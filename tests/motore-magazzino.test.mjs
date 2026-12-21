@@ -35,15 +35,19 @@ test('anzianità: tutti i confini, data futura, data invalida e creato convenzio
 });
 
 test('vendite: mediana e media, confronto di cessioni effettive e date non determinabili', () => {
-    const ceduta = (id, acquisto, cessione) => ({
-        id, stato: 'ceduto', dataAcquisto: acquisto, dataCessione: cessione, creato: '2026-12-01'
+    const ceduta = (id, inVendita, cessione, creato) => ({
+        id, stato: 'ceduto', dataCessione: cessione, creato,
+        storicoStati: inVendita && [
+            { a: 'vendita', il: inVendita },
+            { da: 'vendita', a: 'ceduto', il: cessione }
+        ]
     });
     const righe = preparaMagazzino([
         ceduta('zero', '2026-12-01', '2026-12-01'),
         ceduta('otto', '2026-11-25', '2026-12-03'),
         ceduta('cento', '2026-08-29', '2026-12-07'),
-        ceduta('senza-acquisto', null, '2026-12-05'),
-        ceduta('invertita', '2026-12-05', '2026-12-04'),
+        ceduta('da-inserimento', null, '2026-12-05', '2026-12-01'),
+        ceduta('invertita', '2026-12-05', '2026-12-04', '2026-12-05'),
         ceduta('senza-cessione', '2026-11-01', null),
         ceduta('futura', '2026-12-01', '2026-12-08'),
         ceduta('precedente', '2026-10-30', '2026-11-01')
@@ -51,12 +55,12 @@ test('vendite: mediana e media, confronto di cessioni effettive e date non deter
     const confronto = periodi({ tipo: 'mese', valore: '2026-12' }, oggi);
     const attuali = analisiVendite(righe, confronto.attuale);
     const precedenti = analisiVendite(righe, confronto.precedente);
-    assert.deepEqual([attuali.media, attuali.mediana, attuali.numero, attuali.mancanti, attuali.senzaCessione], [36, 8, 3, 2, 2]);
+    assert.deepEqual([attuali.media, attuali.mediana, attuali.numero, attuali.daInserimento, attuali.zeroStimati, attuali.senzaCessione], [36, 8, 3, 1, 1, 2]);
     assert.deepEqual([precedenti.media, precedenti.mediana, precedenti.numero], [2, 2, 1]);
     const due = analisiVendite(righe, { inizio: '2026-12-01', fine: '2026-12-03' });
     assert.equal(due.mediana, 4);
-    assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: 'ignota', periodo: confronto.attuale }),
-        ['senza-acquisto', 'invertita']);
+    assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: '0-7', periodo: confronto.attuale }),
+        ['zero', 'da-inserimento', 'invertita']);
     assert.deepEqual(selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: 'senza-cessione' }),
         ['senza-cessione', 'futura']);
     assert.equal(fotografiaMagazzino(righe, confronto.precedente.fine, oggi), null);
@@ -91,17 +95,23 @@ test('stima: precedenza alla moda dei comparabili, ripiego manuale e assenza dis
 
 test('ogni barra dei tempi di vendita conta gli stessi identificativi del filtro', () => {
     const periodo = { inizio: '2026-12-01', fine: oggi };
-    const righe = preparaMagazzino([
-        ['breve', '2026-12-01', oggi], ['lunga', '2024-01-01', oggi],
-        ['acquisto-ignoto', null, oggi], ['cessione-ignota', '2026-01-01', null],
-        ['cessione-futura', '2026-01-01', '2026-12-08'],
-        ['fuori-periodo', '2026-01-01', '2026-11-30'],
-        ['in-vendita', '2026-12-01', oggi]
-    ].map(([id, dataAcquisto, dataCessione]) => ({
-        id, stato: id === 'in-vendita' ? 'vendita' : 'ceduto', dataAcquisto, dataCessione
-    })), oggi);
+    const durate = [0, 7, 8, 15, 16, 30, 31, 60, 61, 90, 91, 180, 181, 365, 366];
+    const vendite = durate.map(giorni => ({
+        id: String(giorni), stato: 'ceduto', creato: sposta(oggi, -giorni), dataCessione: oggi
+    }));
+    const righe = preparaMagazzino([...vendite,
+        { id: 'zero stimato', stato: 'ceduto', dataCessione: oggi },
+        { id: 'cessione ignota', stato: 'ceduto', creato: oggi },
+        { id: 'cessione futura', stato: 'ceduto', dataCessione: sposta(oggi, 1) },
+        { id: 'fuori periodo', stato: 'ceduto', dataCessione: '2026-11-30' },
+        { id: 'in vendita', stato: 'vendita' }
+    ], oggi);
     const analisi = analisiVendite(righe, periodo);
-    const attesi = [['breve'], [], [], ['lunga'], ['acquisto-ignoto'], ['cessione-ignota', 'cessione-futura']];
+    assert.deepEqual([analisi.media, analisi.mediana], [null, null]);
+    const attesi = [
+        ['0', '7', 'zero stimato'], ['8', '15'], ['16', '30'], ['31', '60'], ['61', '90'],
+        ['91', '180'], ['181', '365'], ['366'], ['cessione ignota', 'cessione futura']
+    ];
     const fasce = [...analisi.fasce, { id: 'senza-cessione', numero: analisi.senzaCessione }];
     fasce.forEach(({ id, numero }, indice) => {
         const ids = selezionaCopieMagazzino(righe, { tipo: 'vendita', fascia: id, periodo });

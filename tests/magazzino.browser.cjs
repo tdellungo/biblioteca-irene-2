@@ -11,8 +11,8 @@ const copie = [
     { id: 'alto', titolo: 'Libro costoso', stato: 'vendita', dataAcquisto: '2026-12-01', prezzoAcquisto: 30, stimaValore: 0 },
     { id: 'anziano', titolo: 'Libro senza data effettiva', stato: 'vendita', creato: '2022-01-01', prezzoAcquisto: 0 },
     { id: 'personale', titolo: 'Libro personale', stato: 'collezione', prezzoAcquisto: 50 },
-    { id: 'ceduto', titolo: 'Libro ceduto', stato: 'ceduto', dataAcquisto: '2026-12-01', dataCessione: '2026-12-03' },
-    { id: 'prima', titolo: 'Libro ceduto a novembre', stato: 'ceduto', dataAcquisto: '2026-10-25', dataCessione: '2026-11-02' },
+    { id: 'ceduto', titolo: 'Libro ceduto', stato: 'ceduto', dataAcquisto: '2026-12-01', creato: '2026-12-01', dataCessione: '2026-12-03' },
+    { id: 'prima', titolo: 'Libro ceduto a novembre', stato: 'ceduto', dataAcquisto: '2026-10-25', creato: '2026-10-25', dataCessione: '2026-11-02' },
     { id: 'senza-cessione', titolo: 'Libro ceduto senza data', stato: 'ceduto', dataAcquisto: '2026-11-01', creato: '2026-12-04' }
 ];
 
@@ -73,8 +73,10 @@ async function verificaMagazzino() {
         await cruscotto();
         await pagina.getByRole('button', { name: 'Magazzino', exact: true }).click();
         for (const width of [1280, 390, 320]) {
-            await pagina.setViewportSize({ width, height: 850 });
+            await pagina.setViewportSize({ width, height: width === 320 ? 720 : 850 });
             assert(await magazzino.isVisible());
+            assert(await indicatori.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+                `I quattro indicatori devono essere visibili senza scorrere a ${width}px`);
             assert(await pagina.locator('.anello-magazzino').isVisible());
             assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Overflow a ${width}px`);
         }
@@ -82,15 +84,16 @@ async function verificaMagazzino() {
         assert.match(await indicatori.innerText(), /35,00.*totale parziale/s);
         assert.match(await indicatori.innerText(), /50,00/);
         assert.match(await indicatori.innerText(), /12,00/);
-        assert.match(await indicatori.innerText(), /Tempo medio di vendita\s+2 giorni.*Confronto: 8 giorni/s);
+        assert.equal(await indicatori.locator('article').count(), 4);
+        const tempi = grafico('Tempi di vendita delle copie cedute');
+        assert.match(await tempi.innerText(), /1 dalla data di inserimento, 0 a 0 giorni/);
         const giacenze = grafico('Confronto delle giacenze e andamento del capitale');
         assert.match(await giacenze.innerText(), /2026-12-07: 4 copie.*2026-11-07: consistenza e capitale immobilizzato non determinabili/s);
-        await pagina.locator('#periodo-tipo').selectOption('personalizzato');
-        await pagina.locator('#periodo-dal').fill('2026-11-01');
-        await pagina.locator('#periodo-al').fill('2026-11-07');
-        assert.match(await giacenze.innerText(), /2026-11-07: consistenza e capitale immobilizzato non determinabili/);
-        assert.match(await indicatori.innerText(), /Tempo mediano di vendita\s+8 giorni/);
-        await pagina.locator('#periodo-tipo').selectOption('mese');
+        await tempi.getByRole('button', { name: 'Periodo precedente' }).click();
+        assert.match(await tempi.locator('.periodo-grafico').innerText(), /novembre 2026/);
+        assert.equal(await tempi.locator('[data-fascia="8-15"] strong').innerText(), '1');
+        assert.match(await giacenze.innerText(), /2026-12-07: 4 copie/);
+        await tempi.getByRole('button', { name: 'Periodo successivo' }).click();
 
         await grafico('Capitale immobilizzato').locator('[data-fascia="0-89"]').press('Enter');
         assert(await filtro.isVisible());
@@ -106,12 +109,11 @@ async function verificaMagazzino() {
         assert.equal(await filtro.locator('[data-campo="tipo"]').inputValue(), 'anzianita');
         assert.equal(await ricerca.inputValue(), 'Libro');
         await filtro.locator('[data-campo="tipo"]').selectOption('vendita');
-        await filtro.locator('[data-campo="fascia"]').selectOption('0-89');
+        await filtro.locator('[data-campo="fascia"]').selectOption('0-7');
         assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto']);
 
         await cruscotto();
-        const tempi = grafico('Tempi di vendita delle copie cedute');
-        const breve = tempi.locator('[data-fascia="0-89"]');
+        const breve = tempi.locator('[data-fascia="0-7"]');
         assert.equal(await breve.locator('strong').textContent(), '1');
         await breve.click();
         assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto']);

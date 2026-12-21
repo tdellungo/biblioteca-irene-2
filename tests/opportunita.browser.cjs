@@ -98,7 +98,9 @@ async function verificaOpportunita() {
         await pagina.locator('#scheda-copia button[onclick="chiudiScheda()"]').first().click();
 
         const prima = await pannello.innerText();
-        await pagina.locator('#periodo-mese').fill('2026-01');
+        await pagina.getByRole('button', { name: 'Economia', exact: true }).click();
+        await pagina.locator('#periodo-tipo').selectOption('anno');
+        await pagina.getByRole('button', { name: 'Opportunità', exact: true }).click();
         assert.equal(await pannello.innerText(), prima);
 
         for (const [fascia, titoli] of [

@@ -1,5 +1,6 @@
 import { oggiRoma } from './dati-commerciali.mjs';
-import { filtraMagazzino, periodoCruscotto } from './economia.mjs';
+import { filtraMagazzino } from './economia.mjs';
+import { navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo } from './periodo-grafico.mjs';
 import { analisiVendite, fotografiaMagazzino, preparaMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 
 const $ = id => document.getElementById(id);
@@ -7,6 +8,8 @@ const numero = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const colori = ['#176da1', '#247862', '#8e541e', '#744991', '#535e6c'];
 let copie = window.irenusCopie ?? null;
+let scartoVendite = 0;
+export function azzeraPeriodoVendite() { scartoVendite = 0; }
 
 function elemento(tag, testo) {
     const nodo = document.createElement(tag);
@@ -14,16 +17,16 @@ function elemento(tag, testo) {
     return nodo;
 }
 
-function card(contenitore, titolo) {
+function card(titolo) {
     const articolo = elemento('article');
     articolo.className = 'cruscotto-card';
     articolo.append(elemento('h4', titolo));
-    contenitore.append(articolo);
     return articolo;
 }
 
-function indicatore(titolo, valore, nota) {
-    const articolo = card($('indicatori-magazzino'), titolo);
+function indicatore(contenitore, titolo, valore, nota) {
+    const articolo = card(titolo);
+    contenitore.append(articolo);
     articolo.append(elemento('strong', valore));
     if (nota) articolo.append(elemento('p', nota));
 }
@@ -38,7 +41,7 @@ function giorni(valore) {
 }
 
 function grafico(tipo, righe, periodo, oggi) {
-    const articolo = card($('grafici-magazzino'), tipiMagazzino[tipo]);
+    const articolo = card(tipiMagazzino[tipo]);
     const capitale = tipo === 'capitale';
     const valori = righe.map(riga => capitale ? riga.capitale.valore ?? 0 : riga.numero);
     const lista = elemento('div');
@@ -88,10 +91,12 @@ function grafico(tipo, righe, periodo, oggi) {
         lista.append(rigaFiltro);
     });
     articolo.append(lista);
+    return articolo;
 }
 
 function confrontoGiacenze(periodi, righe, oggi) {
-    const articolo = card($('grafici-magazzino'), 'Confronto delle giacenze e andamento del capitale');
+    const articolo = card('Confronto delle giacenze e andamento del capitale');
+    $('grafici-magazzino').append(articolo);
     for (const [nome, periodo] of [['Periodo selezionato', periodi.attuale], ['Periodo di confronto', periodi.precedente]]) {
         const situazione = fotografiaMagazzino(righe, periodo.fine, oggi);
         const valore = situazione
@@ -111,36 +116,42 @@ export function aggiornaMagazzino() {
     const attuale = fotografiaMagazzino(righe, oggi, oggi);
     const altri = attuale.altriStati ? ` Stati non riconosciuti: ${attuale.altriStati}.` : '';
     $('copertura-magazzino').textContent = `Situazione al ${oggi}: ${attuale.numero} in vendita, ${attuale.personali} in collezione personale, ${attuale.cedute} cedute, ${attuale.escluse} perse o danneggiate fuori catalogo.${altri}`;
-    indicatore('Copie attualmente in vendita', numero.format(attuale.numero));
-    indicatore('Capitale immobilizzato', denaro(attuale.immobilizzato), `Copie in vendita con costo ignoto: ${attuale.immobilizzato.mancanti}.`);
-    indicatore('Capitale nella collezione personale', denaro(attuale.personale), `Copie in collezione con costo ignoto: ${attuale.personale.mancanti}.`);
-    indicatore('Valore commerciale stimato', denaro(attuale.stimato), `Valore storico da vendite comparabili o stima manuale registrata. Copie in vendita senza stima attendibile: ${attuale.stimato.mancanti}.`);
-    indicatore('Indice di rotazione', 'Non determinabile', 'Manca uno storico dello stato di vendita sufficiente per calcolare il capitale medio immobilizzato.');
+    const indicatori = $('indicatori-magazzino');
+    indicatore(indicatori, 'Copie in vendita', numero.format(attuale.numero));
+    indicatore(indicatori, 'Capitale immobilizzato', denaro(attuale.immobilizzato),
+        attuale.immobilizzato.mancanti ? `${attuale.immobilizzato.mancanti} senza costo` : '');
+    indicatore(indicatori, 'Valore commerciale stimato', denaro(attuale.stimato),
+        attuale.stimato.mancanti ? `${attuale.stimato.mancanti} senza stima` : '');
+    indicatore(indicatori, 'Capitale nella collezione', denaro(attuale.personale),
+        attuale.personale.mancanti ? `${attuale.personale.mancanti} senza costo` : '');
 
-    let periodi = null;
-    try {
-        if (!$('controlli-periodo').checkValidity()) throw new Error('Correggi il periodo per confrontare vendite e giacenze.');
-        periodi = periodoCruscotto(oggi);
-    } catch (errore) {
-        $('copertura-magazzino').textContent += ' ' + errore.message;
-    }
-    grafico('anzianita', attuale.fasce, periodi?.attuale, oggi);
-    grafico('capitale', attuale.fasce, periodi?.attuale, oggi);
-    if (!periodi) return;
-
-    const vendite = analisiVendite(righe, periodi.attuale);
-    const confronto = analisiVendite(righe, periodi.precedente);
-    for (const [statistica, nome] of [['media', 'medio'], ['mediana', 'mediano']]) {
-        indicatore(`Tempo ${nome} di vendita`, giorni(vendite[statistica]),
-            `${vendite.numero} durate effettive nel periodo, ${vendite.mancanti} non determinabili. Confronto: ${giorni(confronto[statistica])} (${confronto.numero} durate effettive).`);
-    }
-    const notaDurata = $('indicatori-magazzino').lastElementChild;
-    notaDurata.append(elemento('p', `Periodo misurato dall’acquisto alla cessione. Permanenza media in vendita: ${giorni(vendite.permanenzaMedia)} (${vendite.permanenze} copie con ingresso in vendita registrato).`));
-    grafico('vendita', [...vendite.fasce, {
-        id: 'senza-cessione', nome: 'Data di cessione non determinabile · fuori dal calcolo del periodo',
-        numero: vendite.senzaCessione
-    }], periodi.attuale, oggi);
+    const periodi = periodoCruscotto(oggi);
+    const grafici = $('grafici-magazzino');
+    grafici.append(grafico('anzianita', attuale.fasce, periodi.attuale, oggi),
+        grafico('capitale', attuale.fasce, periodi.attuale, oggi), graficoVendite());
+    indicatore(grafici, 'Indice di rotazione', 'Non determinabile',
+        'Manca uno storico dello stato di vendita sufficiente per calcolare il capitale medio immobilizzato.');
     confrontoGiacenze(periodi, righe, oggi);
+
+    function graficoVendite() {
+        const { attuale, precedente } = periodoCruscotto(oggi, scartoVendite);
+        const vendite = analisiVendite(righe, attuale);
+        const confronto = analisiVendite(righe, precedente);
+        const articolo = grafico('vendita', [...vendite.fasce, {
+            id: 'senza-cessione', nome: 'Data di cessione non determinabile · fuori dal calcolo del periodo',
+            numero: vendite.senzaCessione
+        }], attuale, oggi);
+        const lista = articolo.querySelector('.fasce-magazzino');
+        articolo.insertBefore(elemento('p', `Durate registrate: ${vendite.numero}. Media: ${giorni(vendite.media)}. Mediana: ${giorni(vendite.mediana)}. Media del periodo precedente: ${giorni(confronto.media)}.`), lista);
+        articolo.insertBefore(elemento('p', `Stime incluse nelle fasce: ${vendite.daInserimento} dalla data di inserimento, ${vendite.zeroStimati} a 0 giorni (dalla data di cessione). Media e mediana usano le sole durate registrate.`), lista);
+        navigazionePeriodo(articolo, lista, attuale, scartoVendite, (passo, tastiera) => {
+            scartoVendite += passo;
+            const aggiornato = graficoVendite();
+            articolo.replaceWith(aggiornato);
+            if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
+        });
+        return articolo;
+    }
 }
 
 document.addEventListener('irenus:catalogo', evento => {

@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..');
 (async()=>{
 const b=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,timeout:15000});
 try {
-const c=await b.newContext({timezoneId:'Europe/Rome'});const p=await c.newPage();
+const c=await b.newContext({timezoneId:'Europe/Rome', hasTouch:true});const p=await c.newPage();
 const errors=[];p.on('pageerror',e=>errors.push(e.message));
 await p.route('**/*',async r=>{
  if (await intercettaAccesso(r)) return;
@@ -56,7 +56,7 @@ assert.equal(await p.locator('.libro').count(),3);
 await p.getByRole('button',{name:'Cancella filtro economico'}).click();
 assert.equal(await p.locator('#filtro-economico').isVisible(),false);
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
-assert.equal(await p.locator('#periodo-mese').inputValue(),'2026-02');
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /febbraio 2026/);
 const cassa=p.locator('#grafici-economia article').filter({has:p.locator('h4',{hasText:'Saldo di cassa cumulativo'})});
 await cassa.getByRole('button').last().click();
 assert.equal(await p.locator('[data-campo="tipo"]').inputValue(),'entrambi');
@@ -67,6 +67,29 @@ for(const width of [1280,390,320]) {
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(await p.locator('#grafici-economia article').count(),5);
 }
+const touch = await c.newCDPSession(p);
+const superficie = primoGrafico.locator('svg');
+async function gesto(dx, dy) {
+ const box = await superficie.boundingBox();
+ const x = Math.round(box.x + box.width / 2);
+ const y = Math.round(box.y + box.height / 2);
+ await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x, y }] });
+ for (const passo of [0.35, 0.7, 1]) {
+  await touch.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x: x + dx * passo, y: y + dy * passo }] });
+ }
+ await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+}
+await superficie.scrollIntoViewIfNeeded();
+await gesto(75, 0);
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /gennaio 2026/);
+assert.match(await p.locator('#grafico-margine .periodo-grafico').innerText(), /febbraio 2026/);
+await gesto(-75, 0);
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /febbraio 2026/);
+await gesto(-75, 0);
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /febbraio 2026/);
+await superficie.scrollIntoViewIfNeeded();
+await gesto(0, -55);
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /febbraio 2026/);
 for(const metrica of ['ricavi','acquisti','margine','roi','cassa']) {
  await p.locator('#metrica-confronto').selectOption(metrica);
  assert.equal(await p.locator('#metrica-confronto').inputValue(),metrica);
@@ -90,13 +113,13 @@ for(const width of [1280,390,320]) {
  await p.setViewportSize({width,height:850});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 }
-await p.locator('#periodo-anno').fill('2025');
-assert.match(await p.locator('#stato-periodo').innerText(),/2025-01-01 \/ 2025-12-31/);
-assert.doesNotMatch(await p.locator('#stato-periodo').innerText(),/Anno in corso/);
-assert.equal(await card('Ricavi').locator('strong').innerText(),'0 €');
-assert.equal(await card('ROI').locator('strong').innerText(),'Non calcolabile');
-assert.equal(await p.locator('#grafici-economia article').first().locator('input[type=range]').getAttribute('max'),'11');
-await p.locator('#periodo-anno').fill('2026');
+await primoGrafico.getByRole('button', { name: 'Periodo precedente' }).click();
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /2025/);
+assert.match(await p.locator('#grafico-margine .periodo-grafico').innerText(), /2026/);
+assert.equal(await card('Ricavi').locator('strong').innerText(),'45 €');
+assert.equal(await primoGrafico.locator('input[type=range]').getAttribute('max'),'11');
+await primoGrafico.getByRole('button', { name: 'Periodo successivo' }).click();
+assert.match(await primoGrafico.locator('.periodo-grafico').innerText(), /2026/);
 await p.locator('#periodo-tipo').selectOption('mese');
 assert.equal(await card('Acquisti').locator('strong').innerText(),'20 €');
 assert.equal(await card('Saldo di cassa').locator('strong').innerText(),'25 €');
