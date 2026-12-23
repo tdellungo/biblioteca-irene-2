@@ -92,6 +92,8 @@ async function verificaMagazzino() {
         const tempi = pagina.locator('#tempi-vendita-analisi');
         const classifica = pagina.locator('#classifica-roi-analisi');
         const storico = pagina.locator('#classifica-roi-storica');
+        const altiPrezzi = pagina.locator('#classifica-prezzi-storica');
+        assert.match(await altiPrezzi.locator('li').first().innerText(), /Libro ceduto.*Acquisto 10,00.*ROI 200 %.*Vendita 30,00/s);
         assert.equal(await tempi.locator('.scorrimento-periodo').count(), 0);
         assert.equal(await storico.locator('.scorrimento-periodo, [data-passo]').count(), 0);
         assert.deepEqual(await storico.locator('li button').allTextContents(), ['Libro ceduto', 'Libro ceduto a novembre']);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { periodi, sposta } from '../src/js/motore-economico.mjs';
-import { analisiVendite, fotografiaMagazzino, miglioriVenditePerRoi, preparaMagazzino, selezionaCopieMagazzino } from '../src/js/motore-magazzino.mjs';
+import { analisiVendite, fotografiaMagazzino, miglioriVenditePerPrezzo, miglioriVenditePerRoi, preparaMagazzino, selezionaCopieMagazzino } from '../src/js/motore-magazzino.mjs';
 
 const oggi = '2026-12-07';
 
@@ -140,4 +140,23 @@ test('classifica delle cessioni del periodo per ROI, massimo cinque e costo posi
     assert.equal(primi[0].roi, 400);
     assert.equal(primi[4].roi, -50);
     assert.deepEqual(miglioriVenditePerRoi(righe, { inizio: '2026-11-01', fine: '2026-11-30' }).map(copia => copia.id), ['precedente']);
+});
+
+test('le tre cessioni più care riportano il ROI solo se il costo lo consente', () => {
+    const ceduta = (id, prezzoCessione, prezzoAcquisto, altro = {}) => ({
+        id, prezzoCessione, prezzoAcquisto, stato: 'ceduto', dataCessione: oggi, ...altro
+    });
+    const righe = preparaMagazzino([
+        ceduta('ROI più alto', 10, 1),
+        ceduta('senza costo', 45, null, { dataCessione: null }),
+        ceduta('costo zero', 40, 0),
+        ceduta('prezzo più alto', 50, 20),
+        ceduta('senza prezzo', null, 2),
+        ceduta('futura', 100, 2, { dataCessione: sposta(oggi, 1) })
+    ], oggi);
+    assert.deepEqual(miglioriVenditePerPrezzo(righe).map(({ id, ricavo, costo, roi }) => [id, ricavo, costo, roi]), [
+        ['prezzo più alto', 50, 20, 150],
+        ['senza costo', 45, null, null],
+        ['costo zero', 40, 0, null]
+    ]);
 });

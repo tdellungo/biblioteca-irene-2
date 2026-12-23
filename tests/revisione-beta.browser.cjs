@@ -81,13 +81,77 @@ export const signOut = async auth => {
         assert.equal(await pagina.getByRole('button', { name: /Nuova copia/ }).isVisible(), false);
         await pagina.evaluate(() => pubblica([{ id: 'finta', titolo: 'Dato dalla cache' }], { fromCache: true }));
         assert.equal(await pagina.getByText('Dato dalla cache', { exact: true }).count(), 0);
-        await pagina.evaluate(() => pubblica([{ id: 'nuova', titolo: 'Aggiornata dalla versione 1', dataAcquisto: '2026-03-01' }]));
+        await pagina.evaluate(() => pubblica([
+            { id: 'z', titolo: 'Zeta' },
+            { id: 'nuova', titolo: 'Aggiornata dalla versione 1', dataAcquisto: '2026-03-01' },
+            { id: 'e', titolo: 'È un libro' }
+        ]));
         await pagina.getByText('Aggiornata dalla versione 1', { exact: true }).waitFor();
         await pagina.locator('.stat-card[data-riepilogo]').first().click();
         const dettaglio = pagina.locator('#dettaglio-riepilogo');
+        assert.deepEqual(await dettaglio.locator('li button').allTextContents(), ['Aggiornata dalla versione 1', 'È un libro', 'Zeta']);
+        const chiudi = dettaglio.getByRole('button', { name: 'Chiudi', exact: true });
+        assert.equal(await chiudi.evaluate(el => getComputedStyle(el).color), 'rgb(35, 51, 68)');
+        await chiudi.click();
+        assert.equal(await dettaglio.isVisible(), false);
+        await pagina.locator('.stat-card[data-riepilogo]').first().click();
         await dettaglio.getByRole('button', { name: 'Aggiornata dalla versione 1' }).click();
         await pagina.locator('#scheda-copia .scheda-header').getByText(/Data acquisto.*01\/03\/2026/).waitFor();
         assert.equal(await pagina.getByRole('button', { name: 'Modifica copia' }).isVisible(), false);
+        await pagina.locator('#scheda-copia').getByRole('button', { name: 'Indietro', exact: true }).click();
+        await pagina.evaluate(() => pubblica([
+            { id: 'storica', titolo: 'Storica', stato: 'ceduto', prezzoAcquisto: 18 },
+            { id: 'a', titolo: 'Alfa', stato: 'collezione', prezzoAcquisto: 4 },
+            { id: 'z1', titolo: 'Zeta', stato: 'vendita', prezzoAcquisto: '4,00' },
+            { id: 'p', titolo: 'Partenza', stato: 'vendita', prezzoAcquisto: 0 },
+            { id: 'z2', titolo: 'zeta', stato: 'collezione' },
+            { id: 'z3', titolo: 'Zeta', stato: 'ceduto' },
+            { id: 'z4', titolo: 'Zeta', stato: 'perso' }
+        ]));
+        await pagina.getByRole('button',{name: /^Titoli/}).click();
+        assert.deepEqual(await dettaglio.locator('li').allTextContents(), [
+            'Zeta · 2 copie possedute', 'Alfa · 1 copia posseduta',
+            'Partenza · 1 copia posseduta', 'Storica · 0 copie possedute'
+        ]);
+        await chiudi.click();
+        await pagina.getByRole('button',{name: /^Investito/}).click();
+        assert.deepEqual((await dettaglio.locator('li button').allTextContents()).map(riga => riga.replace(/\s/g, ' ')), [
+            'Storica · 18,00 €', 'Alfa · 4,00 €', 'Zeta · 4,00 €', 'Partenza · 0,00 €'
+        ]);
+        await chiudi.click();
+        await pagina.evaluate(() => pubblica([
+            { id: 'm', titolo: 'Marea', stato: 'ceduto', dataCessione: '2026-03-02', prezzoCessione: '3,50' },
+            { id: 'a', titolo: 'Alba', stato: 'ceduto', dataCessione: '2026-04-04', prezzoCessione: 0 },
+            { id: 'z', titolo: 'Zeta', stato: 'ceduto', dataCessione: { seconds: 1767225600 }, prezzoCessione: 12 },
+            { id: 's', titolo: 'Senza dati', stato: 'ceduto', creato: '2026-08-01' },
+            { id: 'v', titolo: 'In vendita', stato: 'vendita' }
+        ]));
+        const anteprima = nome => pagina.locator('.libro').filter({
+            has: pagina.getByRole('heading', { name: nome, exact: true })
+        });
+        assert.equal(await anteprima('Alba').locator('.tag.ceduto').innerText(), 'Ceduto · 04/04/2026');
+        assert.equal(await anteprima('Alba').locator('time').getAttribute('datetime'), '2026-04-04');
+        assert.equal(await anteprima('Senza dati').locator('.tag.ceduto').innerText(), 'Ceduto');
+        await pagina.setViewportSize({ width: 320, height: 720 });
+        await pagina.locator('.stats').getByRole('button', { name: /^Ceduti/ }).click();
+        const tabellaCeduti = dettaglio.getByRole('table', { name: 'Copie cedute' });
+        const titoliCeduti = () => tabellaCeduti.locator('tbody td:first-child').allTextContents();
+        assert.deepEqual(await titoliCeduti(), ['Alba', 'Marea', 'Zeta', 'Senza dati']);
+        assert.deepEqual((await tabellaCeduti.locator('tbody tr').first().locator('td').allTextContents()).map(s => s.replace(/\s/g, ' ')),
+            ['Alba', '04/04/2026', '0,00 €']);
+        assert.deepEqual(await tabellaCeduti.locator('tbody tr').last().locator('td').allTextContents(), ['Senza dati', '—', '—']);
+        const ordina = nome => tabellaCeduti.getByRole('button', { name: new RegExp('^' + nome) }).click();
+        await ordina('Data');
+        assert.deepEqual(await titoliCeduti(), ['Zeta', 'Marea', 'Alba', 'Senza dati']);
+        await ordina('Titolo');
+        assert.deepEqual(await titoliCeduti(), ['Alba', 'Marea', 'Senza dati', 'Zeta']);
+        await ordina('Prezzo');
+        assert.deepEqual(await titoliCeduti(), ['Zeta', 'Marea', 'Alba', 'Senza dati']);
+        await ordina('Prezzo');
+        assert.deepEqual(await titoliCeduti(), ['Alba', 'Marea', 'Zeta', 'Senza dati']);
+        assert(await dettaglio.evaluate(el => el.scrollWidth <= el.clientWidth));
+        await tabellaCeduti.getByRole('button', { name: 'Marea' }).click();
+        assert(await pagina.locator('#scheda-copia').isVisible());
         await pagina.reload();
         await pagina.getByRole('heading', { name: 'Copia iniziale', exact: true }).waitFor();
         await pagina.getByRole('button', { name: 'Esci', exact: true }).click();

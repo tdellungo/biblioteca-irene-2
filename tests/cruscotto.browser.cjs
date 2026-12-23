@@ -42,7 +42,7 @@ for(const larghezza of [1280,390,320]) {
   await p.getByRole('button',{name:nome,exact:true}).click();
   assert.equal(await p.locator('#pannello-'+id).isVisible(),true);
   assert.equal(await p.locator('.cruscotto-pannello:visible').count(),1);
-  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:8,analisi:3}[id]);
+  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:8,analisi:4}[id]);
  }
  assert.equal(await p.locator('#periodo-tipo').isVisible(),false);
  await p.getByRole('button',{name:'Economia',exact:true}).click();

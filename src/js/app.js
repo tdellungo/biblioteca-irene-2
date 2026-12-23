@@ -424,11 +424,85 @@ function aggiornaStatistiche() {
 }
 
 
+const ordineTitoliRiepilogo = new Intl.Collator('it-IT', { sensitivity: 'base', numeric: true });
 const euroRiepilogo = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const chiaveTitolo = libro => String(libro.titolo || '').trim().toLocaleLowerCase('it');
+const giornoItaliano = data => data.split('-').reverse().join('/');
 function costoRiepilogo(libro, campo) {
     const costo = importo(libro[campo]);
     return costo !== null && costo >= 0 ? costo : null;
+}
+
+function pulsanteSchedaRiepilogo(dialogo, id, testo) {
+    const apri = document.createElement('button');
+    apri.type = 'button';
+    apri.textContent = testo;
+    apri.addEventListener('click', () => { dialogo.close(); mostraScheda(id); });
+    return apri;
+}
+
+function mostraRiepilogoCeduti(dialogo, vendite) {
+    const contenitore = document.getElementById('ceduti-riepilogo');
+    contenitore.replaceChildren();
+    if (!vendite.length) {
+        const vuoto = document.createElement('p');
+        vuoto.textContent = 'Nessuna copia ceduta da mostrare.';
+        contenitore.append(vuoto);
+        return;
+    }
+    const dati = vendite.map(copia => ({
+        id: copia.id,
+        titolo: copia.titolo || 'Senza titolo',
+        data: dataCatalogo(copia.dataCessione),
+        prezzo: costoRiepilogo(copia, 'prezzoCessione')
+    }));
+    const tabella = document.createElement('table');
+    tabella.setAttribute('aria-label', 'Copie cedute');
+    const testa = tabella.createTHead().insertRow();
+    const corpo = tabella.createTBody();
+    let colonna = 'data';
+    let crescente = false;
+    const intestazioni = new Map();
+    for (const [chiave, nome] of [['titolo', 'Titolo'], ['data', 'Data'], ['prezzo', 'Prezzo']]) {
+        const cella = document.createElement('th');
+        cella.scope = 'col';
+        const ordina = document.createElement('button');
+        ordina.type = 'button';
+        ordina.textContent = nome;
+        ordina.addEventListener('click', () => {
+            crescente = chiave === colonna ? !crescente : chiave === 'titolo';
+            colonna = chiave;
+            mostraRighe();
+        });
+        cella.append(ordina);
+        testa.append(cella);
+        intestazioni.set(chiave, cella);
+    }
+    contenitore.append(tabella);
+    mostraRighe();
+
+    function mostraRighe() {
+        for (const [chiave, cella] of intestazioni) {
+            if (chiave === colonna) cella.setAttribute('aria-sort', crescente ? 'ascending' : 'descending');
+            else cella.removeAttribute('aria-sort');
+        }
+        dati.sort((a, b) => {
+            const primo = a[colonna];
+            const secondo = b[colonna];
+            if (primo === null && secondo !== null) return 1;
+            if (secondo === null && primo !== null) return -1;
+            const confronto = colonna === 'prezzo' && primo !== null && secondo !== null
+                ? primo - secondo : ordineTitoliRiepilogo.compare(primo ?? '', secondo ?? '');
+            return (crescente ? confronto : -confronto) || ordineTitoliRiepilogo.compare(a.titolo, b.titolo);
+        });
+        corpo.replaceChildren();
+        for (const { id, titolo, data, prezzo } of dati) {
+            const riga = corpo.insertRow();
+            riga.insertCell().append(pulsanteSchedaRiepilogo(dialogo, id, titolo));
+            riga.insertCell().textContent = data ? giornoItaliano(data) : '—';
+            riga.insertCell().textContent = prezzo === null ? '—' : euroRiepilogo.format(prezzo);
+        }
+    }
 }
 
 document.querySelectorAll('[data-riepilogo]').forEach(pulsante => pulsante.addEventListener('click', () => {
@@ -436,35 +510,48 @@ document.querySelectorAll('[data-riepilogo]').forEach(pulsante => pulsante.addEv
     const dialogo = document.getElementById('dettaglio-riepilogo');
     const righe = document.getElementById('righe-riepilogo');
     const id = pulsante.querySelector('strong').id;
+    const mostraCeduti = id === 'stat-sold';
+    righe.hidden = mostraCeduti;
+    document.getElementById('ceduti-riepilogo').hidden = !mostraCeduti;
+    dialogo.scrollTop = 0;
+    document.getElementById('titolo-riepilogo').textContent = pulsante.querySelector('span').textContent;
+    if (mostraCeduti) {
+        mostraRiepilogoCeduti(dialogo, libri.filter(libro => libro.stato === 'ceduto'));
+        dialogo.showModal();
+        return;
+    }
     const campo = { 'stat-invest': 'prezzoAcquisto', 'stat-out': 'prezzoCessione' }[id];
-    const cedute = id === 'stat-sold' || id === 'stat-out';
+    const cedute = id === 'stat-out';
     const selezionate = libri.filter(libro => {
         if (cedute && libro.stato !== 'ceduto') return false;
         return campo ? costoRiepilogo(libro, campo) !== null : !copiaFuoriCatalogo(libro);
     });
+    if (id === 'stat-total' || id === 'stat-invest') {
+        const perTitolo = (a, b) => ordineTitoliRiepilogo.compare(a.titolo || 'Senza titolo', b.titolo || 'Senza titolo');
+        selezionate.sort(id === 'stat-total' ? perTitolo
+            : (a, b) => costoRiepilogo(b, campo) - costoRiepilogo(a, campo) || perTitolo(a, b));
+    }
     const titoli = new Map();
     righe.replaceChildren();
-    document.getElementById('titolo-riepilogo').textContent = pulsante.querySelector('span').textContent;
     for (const libro of selezionate) {
         const titolo = libro.titolo || 'Senza titolo';
         if (id === 'stat-titoli') {
             const chiave = chiaveTitolo(libro);
-            const gruppo = titoli.get(chiave) ?? { titolo, copie: 0 };
-            gruppo.copie++;
+            const gruppo = titoli.get(chiave) ?? { titolo, possedute: 0 };
+            if (libro.stato !== 'ceduto') gruppo.possedute++;
             titoli.set(chiave, gruppo);
             continue;
         }
         const riga = document.createElement('li');
-        const apri = document.createElement('button');
-        apri.type = 'button';
-        apri.textContent = campo ? `${titolo} · ${euroRiepilogo.format(costoRiepilogo(libro, campo))}` : titolo;
-        apri.addEventListener('click', () => { dialogo.close(); mostraScheda(libro.id); });
-        riga.append(apri);
+        const testo = campo ? `${titolo} · ${euroRiepilogo.format(costoRiepilogo(libro, campo))}` : titolo;
+        riga.append(pulsanteSchedaRiepilogo(dialogo, libro.id, testo));
         righe.append(riga);
     }
-    for (const { titolo, copie } of titoli.values()) {
+    const titoliOrdinati = [...titoli.values()].sort((a, b) =>
+        b.possedute - a.possedute || ordineTitoliRiepilogo.compare(a.titolo, b.titolo));
+    for (const { titolo, possedute } of titoliOrdinati) {
         const riga = document.createElement('li');
-        riga.textContent = `${titolo} · ${copie} ${copie === 1 ? 'copia' : 'copie'}`;
+        riga.textContent = `${titolo} · ${possedute} ${possedute === 1 ? 'copia posseduta' : 'copie possedute'}`;
         righe.append(riga);
     }
     if (!righe.childElementCount) {
@@ -541,8 +628,9 @@ function mostraLibri() {
         let etichettaStato = "";
 
         if (stato === "ceduto") {
-            etichettaStato =
-                `<span class="tag ceduto">Ceduto</span>`;
+            const cessione = dataCatalogo(libro.dataCessione);
+            const data = cessione ? ` · <time datetime="${cessione}">${giornoItaliano(cessione)}</time>` : "";
+            etichettaStato = `<span class="tag ceduto">Ceduto${data}</span>`;
         }
 
         if (stato === "vendita") {

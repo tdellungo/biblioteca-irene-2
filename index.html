@@ -77,9 +77,12 @@
 
 
         <dialog id="dettaglio-riepilogo" aria-labelledby="titolo-riepilogo">
-            <form method="dialog"><button type="submit">← Indietro</button></form>
-            <h2 id="titolo-riepilogo"></h2>
+            <div class="testata-riepilogo">
+                <h2 id="titolo-riepilogo"></h2>
+                <form method="dialog"><button type="submit" class="chiudi-riepilogo">Chiudi</button></form>
+            </div>
             <ul id="righe-riepilogo"></ul>
+            <div id="ceduti-riepilogo" hidden></div>
         </dialog>
 
         <section class="toolbar">
@@ -208,6 +211,7 @@
                     <div id="classifica-roi-analisi"></div>
                 </div>
                 <div id="classifica-roi-storica"></div>
+                <div id="classifica-prezzi-storica"></div>
             </section>
         </section>
     </main>

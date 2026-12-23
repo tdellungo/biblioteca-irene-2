@@ -1,7 +1,7 @@
 import { oggiRoma } from './dati-commerciali.mjs';
 import { azzeraFiltro, filtraMagazzino } from './economia.mjs';
 import { navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo } from './periodo-grafico.mjs';
-import { analisiVendite, fotografiaMagazzino, miglioriVenditePerRoi, preparaMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
+import { analisiVendite, fotografiaMagazzino, miglioriVenditePerPrezzo, miglioriVenditePerRoi, preparaMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 
 const $ = id => document.getElementById(id);
 const numero = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
@@ -153,6 +153,10 @@ export function aggiornaMagazzino() {
     aggiungiClassifica(storico, miglioriVenditePerRoi(righe, null, { limite: 10 }),
         'Nel catalogo non ci sono vendite con prezzo noto e costo d’acquisto positivo.');
     $('classifica-roi-storica').replaceChildren(storico);
+    const prezzi = card('Top 3 per prezzo di vendita di sempre');
+    aggiungiClassifica(prezzi, miglioriVenditePerPrezzo(righe),
+        'Nel catalogo non ci sono vendite con prezzo noto.', { perPrezzo: true });
+    $('classifica-prezzi-storica').replaceChildren(prezzi);
 }
 
 function graficoVendite(righe, oggi) {
@@ -189,7 +193,7 @@ function classificaRoi(righe, oggi) {
     return articolo;
 }
 
-function aggiungiClassifica(articolo, copie, messaggioVuoto) {
+function aggiungiClassifica(articolo, copie, messaggioVuoto, { perPrezzo = false } = {}) {
     if (!copie.length) {
         articolo.append(elemento('p', messaggioVuoto));
         return;
@@ -206,8 +210,11 @@ function aggiungiClassifica(articolo, copie, messaggioVuoto) {
         const dati = elemento('div');
         dati.append(scheda);
         if (copia.autore) dati.append(elemento('span', copia.autore));
-        dati.append(elemento('span', `Costo ${euro.format(copia.costo)} · Vendita ${euro.format(copia.ricavo)}`));
-        riga.append(dati, elemento('strong', numero.format(copia.roi) + ' %'));
+        const costo = copia.costo === null ? 'non disponibile' : euro.format(copia.costo);
+        const roi = copia.roi === null ? 'non calcolabile' : numero.format(copia.roi) + ' %';
+        const vendita = euro.format(copia.ricavo);
+        dati.append(elemento('span', perPrezzo ? `Acquisto ${costo} · ROI ${roi}` : `Costo ${costo} · Vendita ${vendita}`));
+        riga.append(dati, elemento('strong', perPrezzo ? `Vendita ${vendita}` : roi));
         lista.append(riga);
     }
     articolo.append(lista);

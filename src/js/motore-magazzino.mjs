@@ -103,15 +103,25 @@ export function analisiVendite(righe, periodo) {
     };
 }
 
+function conRoi(copia) {
+    const roi = copia.costo > 0 ? (copia.ricavo - copia.costo) / copia.costo * 100 : null;
+    return { ...copia, roi: Number.isFinite(roi) ? roi : null };
+}
+
 export function miglioriVenditePerRoi(righe, periodo, { limite = 5 } = {}) {
-    const cedute = righe.filter(copia => copia.stato === 'ceduto');
+    const cedute = righe.filter(copia => copia.stato === 'ceduto' && copia.ricavo !== null);
     const vendite = periodo ? venditeNelPeriodo(cedute, periodo) : cedute;
-    return vendite
-        .filter(copia => copia.costo > 0 && copia.ricavo !== null)
-        .map(copia => ({ ...copia, roi: (copia.ricavo - copia.costo) / copia.costo * 100 }))
-        .filter(copia => Number.isFinite(copia.roi))
+    return vendite.map(conRoi)
+        .filter(copia => copia.roi !== null)
         .sort((a, b) => b.roi - a.roi || (b.cessione ?? '').localeCompare(a.cessione ?? ''))
         .slice(0, limite);
+}
+
+export function miglioriVenditePerPrezzo(righe) {
+    return righe.filter(copia => copia.stato === 'ceduto' && copia.ricavo !== null)
+        .sort((a, b) => b.ricavo - a.ricavo || (b.cessione ?? '').localeCompare(a.cessione ?? ''))
+        .slice(0, 3)
+        .map(conRoi);
 }
 
 export function fotografiaMagazzino(righe, data, oggi = oggiRoma()) {
