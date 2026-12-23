@@ -10,6 +10,7 @@ export function analizzaOpportunita(copie, oggi = oggiRoma()) {
             id: copia.id,
             titolo: copia.titolo || 'Senza titolo',
             autore: copia.autore,
+            cover: copia.cover,
             giorni,
             fascia,
             convenzionale,

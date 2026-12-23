@@ -91,6 +91,10 @@ async function verificaMagazzino() {
         await analisi.click();
         const tempi = pagina.locator('#tempi-vendita-analisi');
         const classifica = pagina.locator('#classifica-roi-analisi');
+        const storico = pagina.locator('#classifica-roi-storica');
+        assert.equal(await tempi.locator('.scorrimento-periodo').count(), 0);
+        assert.equal(await storico.locator('.scorrimento-periodo, [data-passo]').count(), 0);
+        assert.deepEqual(await storico.locator('li button').allTextContents(), ['Libro ceduto', 'Libro ceduto a novembre']);
         assert.match(await tempi.innerText(), /1 dalla data di inserimento, 0 a 0 giorni/);
         assert.match(await classifica.innerText(), /dicembre 2026.*Libro ceduto.*200 %/s);
         assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -112,6 +116,7 @@ async function verificaMagazzino() {
         }
         await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         assert.match(await classifica.innerText(), /novembre 2026.*Libro ceduto a novembre.*25 %/s);
+        assert.deepEqual(await storico.locator('li button').allTextContents(), ['Libro ceduto', 'Libro ceduto a novembre']);
         assert.match(await tempi.locator('.periodo-grafico').innerText(), /dicembre 2026/);
         await pagina.locator('#periodo-tipo').selectOption('anno');
         assert.match(await classifica.locator('.periodo-grafico').innerText(), /novembre 2026/);
@@ -129,7 +134,7 @@ async function verificaMagazzino() {
         await filtro.locator('[data-campo="fascia"]').selectOption('361+');
         assert.match((await titoli()).join(''), /senza data effettiva/);
 
-        await cruscotto();
+        await filtro.locator('[data-indietro-magazzino]').click();
         assert(await magazzino.isVisible());
         assert.equal(await pagina.locator('#periodo-tipo').inputValue(), 'mese');
         await grafico('Anzianità delle copie in vendita').locator('[data-fascia="361+"]').click();
@@ -152,6 +157,12 @@ async function verificaMagazzino() {
         assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto senza data']);
         await filtro.getByRole('button', { name: 'Cancella filtro Magazzino' }).click();
         assert.equal(await libri.count(), copie.length);
+        assert.equal(await ricerca.inputValue(), 'Libro');
+        await cruscotto();
+        await pagina.getByRole('button', { name: 'Magazzino', exact: true }).click();
+        await indicatori.getByRole('button', { name: /Copie in vendita/ }).click();
+        assert.equal(await pagina.locator('#vista-catalogo').isVisible(), true);
+        assert.equal(await libri.count(), 4);
         assert.equal(await ricerca.inputValue(), 'Libro');
         assert.equal(await pagina.evaluate(() => window.letture), 1);
         assert.deepEqual(await pagina.evaluate(() => window.scritture), []);

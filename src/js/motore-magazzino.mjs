@@ -59,7 +59,8 @@ export function preparaMagazzino(copie, oggi = oggiRoma()) {
             id: copia.id,
             titolo: copia.titolo || 'Senza titolo',
             autore: copia.autore,
-            ricavo: cessione ? importoNonNegativo(copia.prezzoCessione) : null,
+            ricavo: copia.stato === 'ceduto' && (!registrata || cessione)
+                ? importoNonNegativo(copia.prezzoCessione) : null,
             stato: copia.stato || 'collezione',
             costo: importoNonNegativo(copia.prezzoAcquisto),
             stima: copia.stato === 'vendita' ? stimaCommerciale(copia, comparabili).valore : null,
@@ -102,13 +103,15 @@ export function analisiVendite(righe, periodo) {
     };
 }
 
-export function miglioriVenditePerRoi(righe, periodo) {
-    return venditeNelPeriodo(righe.filter(copia => copia.stato === 'ceduto'), periodo)
+export function miglioriVenditePerRoi(righe, periodo, { limite = 5 } = {}) {
+    const cedute = righe.filter(copia => copia.stato === 'ceduto');
+    const vendite = periodo ? venditeNelPeriodo(cedute, periodo) : cedute;
+    return vendite
         .filter(copia => copia.costo > 0 && copia.ricavo !== null)
         .map(copia => ({ ...copia, roi: (copia.ricavo - copia.costo) / copia.costo * 100 }))
         .filter(copia => Number.isFinite(copia.roi))
-        .sort((a, b) => b.roi - a.roi || b.cessione.localeCompare(a.cessione))
-        .slice(0, 5);
+        .sort((a, b) => b.roi - a.roi || (b.cessione ?? '').localeCompare(a.cessione ?? ''))
+        .slice(0, limite);
 }
 
 export function fotografiaMagazzino(righe, data, oggi = oggiRoma()) {

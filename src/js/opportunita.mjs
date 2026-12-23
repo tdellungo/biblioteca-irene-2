@@ -2,8 +2,10 @@ import { oggiRoma } from './dati-commerciali.mjs';
 import { filtraMagazzino } from './economia.mjs';
 import { analizzaOpportunita } from './motore-opportunita.mjs';
 
+import { aggiungiCopertina, sorgenteCopertina } from './copertina.mjs';
+import { scorrimentoOrizzontale } from './periodo-grafico.mjs';
+
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-const perPagina = 8;
 
 function nodo(tag, testo) {
     const elemento = document.createElement(tag);
@@ -35,57 +37,72 @@ function distribuzione(contenitore, fasce, oggi) {
     }));
 }
 
-function elenco(contenitore, righe, descrivi, vuoto, pagina = 0) {
+function mostraCopie(contenitore, copie, descrivi, vuoto) {
     contenitore.replaceChildren();
-    if (!righe.length) {
+    if (!copie.length) {
+        delete contenitore.dataset.copia;
+        delete contenitore.dataset.indice;
         contenitore.append(nodo('p', vuoto));
         return;
     }
 
-    const lista = nodo('ul');
-    lista.className = 'elenco-opportunita';
+    const riquadro = nodo('div');
+    riquadro.className = 'copie-opportunita';
     const stato = nodo('p');
     stato.setAttribute('role', 'status');
+    const scheda = nodo('div');
+    scheda.className = 'copia-opportunita';
     const controlli = nodo('div');
     controlli.className = 'pagine-opportunita';
-    const precedente = pulsante('Precedente', () => cambiaPagina(-1));
-    const successiva = pulsante('Successiva', () => cambiaPagina(1));
+    const precedente = pulsante('Precedente', () => cambia(-1, true));
+    const successiva = pulsante('Successiva', () => cambia(1, true));
     controlli.append(precedente, successiva);
-    contenitore.append(stato, lista);
-    if (righe.length > perPagina) contenitore.append(controlli);
+    contenitore.append(riquadro);
+    riquadro.append(stato, scheda);
+    if (copie.length > 1) {
+        riquadro.append(controlli);
+        scorrimentoOrizzontale(riquadro, direzione => cambia(-direzione, false));
+    }
 
-    function cambiaPagina(passo) {
-        mostra(pagina + passo);
+    const selezionata = copie.findIndex(copia => copia.id === contenitore.dataset.copia);
+    let indice = selezionata >= 0 ? selezionata : Math.min(Number(contenitore.dataset.indice ?? 0), copie.length - 1);
+    mostra();
+
+    function cambia(passo, daPulsante) {
+        const prossimo = indice + passo;
+        if (prossimo < 0 || prossimo >= copie.length) return;
+        indice = prossimo;
+        mostra();
+        if (!daPulsante) return;
         if (contenitore.id === 'priorita-opportunita') {
-            lista.querySelector('button').focus({ preventScroll: true });
+            scheda.querySelector('button').focus({ preventScroll: true });
             stato.scrollIntoView({ block: 'start' });
-        } else {
-            (passo > 0 ? (successiva.disabled ? precedente : successiva)
-                : (precedente.disabled ? successiva : precedente)).focus();
+        } else if (document.activeElement?.disabled) {
+            (passo > 0 ? precedente : successiva).focus();
         }
     }
 
-    function mostra(indice) {
-        pagina = Math.max(0, Math.min(indice, Math.ceil(righe.length / perPagina) - 1));
-        const inizio = pagina * perPagina;
-        const fine = Math.min(inizio + perPagina, righe.length);
-        lista.replaceChildren(...righe.slice(inizio, fine).map(copia => {
-            const riga = nodo('li');
-            const scheda = pulsante(copia.titolo, () => window.mostraScheda(copia.id));
-            scheda.className = 'scheda-opportunita';
-            scheda.setAttribute('aria-label', `Apri scheda: ${copia.titolo}${copia.autore ? ' · ' + copia.autore : ''}`);
-            riga.append(scheda);
-            if (copia.autore) riga.append(nodo('span', copia.autore));
-            riga.append(nodo('p', descrivi(copia)));
-            return riga;
-        }));
-        stato.textContent = `Copie ${inizio + 1}–${fine} di ${righe.length}`;
-        contenitore.dataset.pagina = pagina;
-        precedente.disabled = pagina === 0;
-        successiva.disabled = fine === righe.length;
+    function mostra() {
+        const copia = copie[indice];
+        const copertina = nodo('div');
+        copertina.className = 'libro-miniatura';
+        copertina.setAttribute('aria-hidden', 'true');
+        aggiungiCopertina(copertina, sorgenteCopertina(copia.cover), { miniatura: true });
+        if (copertina.firstElementChild) copertina.firstElementChild.draggable = false;
+        const dati = nodo('div');
+        const apri = pulsante(copia.titolo, () => window.mostraScheda(copia.id));
+        apri.className = 'scheda-opportunita';
+        apri.setAttribute('aria-label', `Apri scheda: ${copia.titolo}${copia.autore ? ' · ' + copia.autore : ''}`);
+        dati.append(apri);
+        if (copia.autore) dati.append(nodo('span', copia.autore));
+        dati.append(nodo('p', descrivi(copia)));
+        scheda.replaceChildren(copertina, dati);
+        stato.textContent = `Copia ${indice + 1} di ${copie.length}`;
+        contenitore.dataset.indice = indice;
+        contenitore.dataset.copia = copia.id;
+        precedente.disabled = indice === 0;
+        successiva.disabled = indice === copie.length - 1;
     }
-
-    mostra(pagina);
 }
 
 function aggiorna(copie) {
@@ -94,14 +111,14 @@ function aggiorna(copie) {
     document.getElementById('stato-opportunita').textContent = `Copie attualmente in vendita: ${dati.inVendita.length}`;
     distribuzione(document.getElementById('invenduti-opportunita'), dati.fasce, oggi);
     const priorita = document.getElementById('priorita-opportunita');
-    elenco(priorita, dati.priorita,
+    mostraCopie(priorita, dati.priorita,
         copia => `Da esaminare: ${copia.giorni} giorni ${copia.convenzionale ? "dal caricamento nel catalogo" : "dall’acquisto"}. Costo di acquisto: ${copia.costo === null ? 'non disponibile' : euro.format(copia.costo)}.`,
-        'Nessuna copia in vendita con almeno 90 giorni dall’acquisto o dal caricamento.', Number(priorita.dataset.pagina || 0));
+        'Nessuna copia in vendita con almeno 90 giorni dall’acquisto o dal caricamento.');
     const prezzi = document.getElementById('prezzi-opportunita');
-    elenco(prezzi, dati.inVendita,
+    mostraCopie(prezzi, dati.inVendita,
         copia => copia.base === null ? 'Valore base non disponibile.'
             : `${copia.fonte} · Valore base: ${euro.format(copia.base)} · Prezzo suggerito: ${euro.format(copia.suggerito)}`,
-        'Nessuna copia in vendita.', Number(prezzi.dataset.pagina || 0));
+        'Nessuna copia in vendita.');
 }
 
 document.addEventListener('irenus:catalogo', evento => aggiorna(evento.detail));

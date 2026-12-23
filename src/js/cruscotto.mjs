@@ -24,7 +24,7 @@ function mostraDestinazione(destinazione) {
     mostraSelezione(viste, [...viste].find(pulsante => pulsante.dataset.vista === corrente.vista));
     mostraSelezione(sezioni, [...sezioni].find(pulsante => pulsante.dataset.pannello === corrente.pannello));
     document.body.classList.toggle('vista-cruscotto-attiva', corrente.vista === 'cruscotto');
-    controlli.hidden = corrente.pannello === 'opportunita';
+    controlli.hidden = corrente.pannello === 'opportunita' || corrente.dettaglio === 'vendite';
     if (!controlli.hidden) {
         const primaDelPeriodo = corrente.pannello === 'magazzino' ? 'indicatori-magazzino' : `titolo-${corrente.pannello}`;
         const elemento = document.getElementById(primaDelPeriodo);
@@ -54,7 +54,8 @@ indietro.addEventListener('click', () => {
     const dettaglioChiuso = corrente.dettaglio;
     mostraDestinazione(precedenti.pop());
     if (corrente.vista === 'cruscotto' && corrente.pannello === 'economia') {
-        const destinazione = corrente.dettaglio ? 'titolo-dettaglio-economia' : `${dettaglioChiuso}-periodo`;
+        const destinazione = corrente.dettaglio === 'vendite' ? 'apri-tabella-ricavi'
+            : corrente.dettaglio ? 'titolo-dettaglio-economia' : `${dettaglioChiuso}-periodo`;
         const elemento = document.getElementById(destinazione);
         if (elemento) {
             elemento.focus();
@@ -98,7 +99,9 @@ document.addEventListener('irenus:dettaglio-economia', evento => apriDettaglio(e
 document.getElementById('apri-ricavi').addEventListener('click', () => {
     periodo.value = 'mese';
     periodo.dispatchEvent(new Event('change'));
-    apriDettaglio('ricavi');
+    vaiA({ vista: 'cruscotto', pannello: 'economia', dettaglio: 'vendite' });
+    const titolo = document.getElementById('titolo-riepilogo-ricavi');
+    titolo?.focus();
 });
 
 aggiornaEconomia();

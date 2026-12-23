@@ -48,6 +48,7 @@ export function navigazionePeriodo(card, superficie, periodo, scarto, cambia, { 
     nav.append(pulsante(-1, 'Periodo precedente', '‹'), nome, pulsante(1, 'Periodo successivo', '›'));
     card.querySelector('h4').after(nav);
 
+    if (!superficie) return;
     scorrimentoOrizzontale(superficie, direzione => {
         const passo = precedenteVersoSinistra ? direzione : -direzione;
         if (passo < 0 || scarto < 0) cambia(passo, false);

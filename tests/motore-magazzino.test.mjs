@@ -135,6 +135,8 @@ test('classifica delle cessioni del periodo per ROI, massimo cinque e costo posi
     ], oggi);
     const primi = miglioriVenditePerRoi(righe, { inizio: '2026-12-01', fine: oggi });
     assert.deepEqual(primi.map(copia => copia.id), ['uno', 'due', 'tre', 'quattro', 'cinque']);
+    const storico = miglioriVenditePerRoi(righe, null, { limite: 10 });
+    assert.deepEqual(storico.map(copia => copia.id), ['precedente', 'data assente', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei']);
     assert.equal(primi[0].roi, 400);
     assert.equal(primi[4].roi, -50);
     assert.deepEqual(miglioriVenditePerRoi(righe, { inizio: '2026-11-01', fine: '2026-11-30' }).map(copia => copia.id), ['precedente']);

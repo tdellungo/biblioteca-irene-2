@@ -42,7 +42,7 @@ for(const larghezza of [1280,390,320]) {
   await p.getByRole('button',{name:nome,exact:true}).click();
   assert.equal(await p.locator('#pannello-'+id).isVisible(),true);
   assert.equal(await p.locator('.cruscotto-pannello:visible').count(),1);
-  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:8,analisi:2}[id]);
+  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:8,analisi:3}[id]);
  }
  assert.equal(await p.locator('#periodo-tipo').isVisible(),false);
  await p.getByRole('button',{name:'Economia',exact:true}).click();
@@ -60,8 +60,12 @@ for(const larghezza of [1280,390,320]) {
 }
 await p.locator('#apri-ricavi').click();
 assert.equal(await p.locator('#pannello-economia').isVisible(), true);
-assert.equal(await p.locator('#periodo-tipo').inputValue(), 'mese');
+assert.equal(await p.locator('#periodo-tipo').isVisible(), false);
+assert.equal(await p.locator('#titolo-riepilogo-ricavi').evaluate(el => el === document.activeElement), true);
+await p.locator('#apri-tabella-ricavi').click();
 assert.equal(await p.locator('#titolo-dettaglio-economia').evaluate(el => el === document.activeElement), true);
+await p.locator('#btn-indietro').click();
+assert.equal(await p.locator('#riepilogo-ricavi').isVisible(), true);
 await p.locator('#btn-indietro').click();
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
 await p.getByRole('button',{name:'Opportunità',exact:true}).click();

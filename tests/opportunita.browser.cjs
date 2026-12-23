@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const radice = path.resolve(__dirname, '..');
 const copie = [
-    { id: 'antica', titolo: 'Libro antico', autore: 'Autrice Alfa', isbn: '111', stato: 'vendita', dataAcquisto: '2025-01-01', prezzoAcquisto: 0 },
+    { id: 'antica', titolo: 'Libro antico', autore: 'Autrice Alfa', cover: './favicon.png', isbn: '111', stato: 'vendita', dataAcquisto: '2025-01-01', prezzoAcquisto: 0 },
     { id: 'soglia', titolo: 'Libro soglia', stato: 'vendita', dataAcquisto: '2026-09-08', stimaValore: 0 },
     { id: 'recente', titolo: 'Libro recente', stato: 'vendita', dataAcquisto: '2026-09-09' },
     { id: 'ignota', titolo: 'Libro senza data', stato: 'vendita', creato: '2025-01-01' },
@@ -22,7 +22,7 @@ const copie = [
 async function verificaOpportunita() {
     const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true, timeout: 15000 });
     try {
-        const pagina = await browser.newPage({ timezoneId: 'Europe/Rome', serviceWorkers: 'block' });
+        const pagina = await browser.newPage({ timezoneId: 'Europe/Rome', serviceWorkers: 'block', hasTouch: true });
         const errori = [];
         const richiesteEsterne = [];
         pagina.on('pageerror', errore => errori.push(errore.message));
@@ -33,7 +33,7 @@ async function verificaOpportunita() {
             if (url.hostname === 'irenus.test') {
                 const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
                 const body = await fs.readFile(path.join(radice, file));
-                const contentType = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : 'text/javascript';
+                const contentType = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : file.endsWith('.png') ? 'image/png' : 'text/javascript';
                 return route.fulfill({ body, contentType });
             }
             if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('firebase-app.js')) {
@@ -83,19 +83,49 @@ async function verificaOpportunita() {
             }
         }
         assert.match(await pannello.locator('#stato-opportunita').innerText(), /14$/);
-        assert.match(await priorita.locator('li').first().innerText(), /Libro antico.*Costo di acquisto: 0,00/s);
+        const copia = riquadro => riquadro.locator('.copia-opportunita');
+        assert.equal(await copia(priorita).count(), 1);
+        assert.equal(await copia(prezzi).count(), 1);
+        assert.match(await copia(priorita).innerText(), /Libro antico.*Costo di acquisto: 0,00/s);
+        await copia(priorita).scrollIntoViewIfNeeded();
+        await copia(priorita).locator('img.caricata').waitFor();
         await priorita.getByRole('button', { name: 'Successiva' }).click();
-        assert.deepEqual(await priorita.locator('li button').allTextContents(), ['Libro serie 6', 'Libro serie 7', 'Libro serie 8', 'Libro soglia']);
-        assert(await priorita.locator('li button').first().evaluate(el => {
+        assert.match(await copia(priorita).innerText(), /Libro senza data/);
+        assert(await copia(priorita).locator('button').evaluate(el => {
             const rect = el.getBoundingClientRect();
             return el === document.activeElement && rect.top >= 0 && rect.bottom <= innerHeight;
         }));
-        assert.match(await priorita.locator('li').last().innerText(), /90 giorni.*non disponibile/);
-        await priorita.getByRole('button', { name: 'Precedente' }).click();
-        assert.match(await prezzi.locator('li').nth(0).innerText(), /Vendite comparabili.*20,00.*22,00/);
-        assert.match(await prezzi.locator('li').nth(1).innerText(), /Stima manuale.*0,00.*2,00/);
-        assert.match(await prezzi.locator('li').nth(2).innerText(), /Valore base non disponibile/);
-        assert.doesNotMatch(await prezzi.locator('li').nth(2).innerText(), /Prezzo suggerito/);
+        assert.equal(await copia(priorita).locator('img').count(), 0);
+        assert.equal(await copia(priorita).locator('.libro-miniatura').count(), 1);
+        assert.match(await copia(prezzi).innerText(), /Vendite comparabili.*20,00.*22,00/);
+
+        const touch = await pagina.context().newCDPSession(pagina);
+        async function swipe(riquadro, dx) {
+            const bersaglio = copia(riquadro).locator('.libro-miniatura');
+            await bersaglio.scrollIntoViewIfNeeded();
+            const box = await bersaglio.boundingBox();
+            const x = Math.round(box.x + box.width / 2);
+            const y = Math.round(box.y + box.height / 2);
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+            for (const passo of [.35, .7, 1]) {
+                await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * passo, y }] });
+            }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        }
+
+        await swipe(priorita, 65);
+        assert.match(await copia(priorita).innerText(), /Libro antico/);
+        assert.match(await copia(prezzi).innerText(), /Vendite comparabili.*20,00.*22,00/);
+        await copia(prezzi).scrollIntoViewIfNeeded();
+        await copia(prezzi).locator('img.caricata').waitFor();
+        await swipe(prezzi, -55);
+        assert.match(await copia(prezzi).innerText(), /Stima manuale.*0,00.*2,00/);
+        assert.match(await copia(priorita).innerText(), /Libro antico/);
+        await prezzi.getByRole('button', { name: 'Successiva' }).click();
+        assert.match(await copia(prezzi).innerText(), /Valore base non disponibile/);
+        assert.doesNotMatch(await copia(prezzi).innerText(), /Prezzo suggerito/);
+        await prezzi.getByRole('button', { name: 'Precedente' }).click();
+        await prezzi.getByRole('button', { name: 'Precedente' }).click();
 
         await prezzi.getByRole('button', { name: /Apri scheda: Libro antico/ }).click();
         assert.match(await pagina.locator('#scheda-copia').innerText(), /Prezzo suggerito.*22[.,]00/s);

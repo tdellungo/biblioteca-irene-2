@@ -34,6 +34,30 @@ await p.route('**/*',async r=>{
 });
 await p.clock.install({time:new Date('2026-02-15T12:00:00Z')});
 await p.goto('http://irenus.test/');await p.locator('.libro').first().waitFor();
+const touch = await c.newCDPSession(p);
+async function gesto(superficie, dx) {
+ await superficie.scrollIntoViewIfNeeded();
+ const box = await superficie.boundingBox();
+ const x = Math.round(box.x + box.width / 2);
+ const y = Math.round(box.y + box.height / 2);
+ await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x, y }] });
+ for (const passo of [0.35, 0.7, 1]) {
+  await touch.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x: x + dx * passo, y }] });
+ }
+ await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+}
+const riepilogo = p.locator('#riepilogo-ricavi');
+await p.locator('#apri-ricavi').click();
+assert.match(await riepilogo.innerText(), /febbraio 2026.*Hai venduto 3 copie.*45 €.*50 %/s);
+await p.setViewportSize({ width: 390, height: 850 });
+await gesto(riepilogo.locator('#apri-tabella-ricavi'), -75);
+assert.match(await riepilogo.innerText(), /gennaio 2026.*Hai venduto 0 copie.*0 €.*Non calcolabile/s);
+await riepilogo.locator('#apri-tabella-ricavi').click();
+assert.equal(await p.locator('#andamento-economia tbody tr').count(), 31);
+await p.locator('#btn-indietro').click();
+assert.match(await riepilogo.innerText(), /gennaio 2026/);
+await p.locator('#btn-indietro').click();
+await p.locator('#btn-inizio').click();
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
 const card = k => p.locator(`[data-indicatore="${k}"]`);
 const valore = k => card(k).locator('strong').innerText();
@@ -70,20 +94,8 @@ for (const width of [1280,390,320]) {
  await p.setViewportSize({width,height:850});
  assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
-const touch = await c.newCDPSession(p);
 const superficie = card('ricavi').locator('.apri-dettaglio-economia');
-async function gesto(dx) {
- await superficie.scrollIntoViewIfNeeded();
- const box = await superficie.boundingBox();
- const x = Math.round(box.x + box.width / 2);
- const y = Math.round(box.y + box.height / 2);
- await touch.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x, y }] });
- for (const passo of [0.35, 0.7, 1]) {
-  await touch.send('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[{ x: x + dx * passo, y }] });
- }
- await touch.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
-}
-await gesto(-60);
+await gesto(superficie, -60);
 assert.match(await card('ricavi').innerText(), /gennaio 2026/);
 assert.match(await card('acquisti').innerText(), /febbraio 2026/);
 assert.equal(await p.locator('#dettaglio-economia').isVisible(), false);
@@ -93,7 +105,7 @@ assert.equal(await righe.count(), 31);
 assert.match(await p.locator('#andamento-economia').innerText(), /gennaio 2026/);
 assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await indietro.click();
-await gesto(60);
+await gesto(superficie, 60);
 assert.match(await card('ricavi').innerText(), /febbraio 2026/);
 
 await p.locator('#periodo-tipo').selectOption('anno');

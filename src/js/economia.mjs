@@ -1,6 +1,6 @@
 import { movimenti, riepilogo, differenza, serie } from './motore-economico.mjs';
 import { fasce, fasceVendita, preparaMagazzino, selezionaCopieMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
-import { etichettaPeriodo, periodoCruscotto, scorrimentoOrizzontale } from './periodo-grafico.mjs';
+import { etichettaPeriodo, navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo, scorrimentoOrizzontale } from './periodo-grafico.mjs';
 const $ = id => document.getElementById(id);
 const nomi={ricavi:'Ricavi',acquisti:'Acquisti',margine:'Margine lordo realizzato',roi:'ROI',cassa:'Saldo di cassa'};
 const numero = n => new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}).format(n);
@@ -53,12 +53,13 @@ function applicaFiltro() {
 }
 
 function mostraControlliMagazzino(area) {
-    area.innerHTML = `<h3>Filtro dal cruscotto</h3>
+    area.innerHTML = `<button type="button" data-indietro-magazzino>← Indietro</button>
+        <h3>Filtro dal cruscotto</h3>
         <p>Si combina con ricerca e stato del catalogo. Tornando al Cruscotto, l’analisi rimane conservata.</p>
         <label>Analisi <select data-campo="tipo"></select></label>
         <label>Fascia <select data-campo="fascia"></select></label>
         <p data-contesto-magazzino></p>
-        <button type="button">Cancella filtro ${filtro.opportunita ? 'Opportunità' : 'Magazzino'}</button><p role="status"></p>`;
+        <button type="button" data-cancella-magazzino>Cancella filtro ${filtro.opportunita ? 'Opportunità' : 'Magazzino'}</button><p role="status"></p>`;
     const tipo = area.querySelector('[data-campo="tipo"]');
     const fascia = area.querySelector('[data-campo="fascia"]');
     for (const [id, nome] of Object.entries(tipiMagazzino)) {
@@ -88,7 +89,8 @@ function mostraControlliMagazzino(area) {
             applicaFiltro();
         });
     }
-    area.querySelector('button').addEventListener('click', () => { filtro = null; aggiornaFiltro(); });
+    area.querySelector('[data-indietro-magazzino]').addEventListener('click', () => $('btn-indietro').click());
+    area.querySelector('[data-cancella-magazzino]').addEventListener('click', () => { filtro = null; aggiornaFiltro(); });
     aggiornaFasce();
 }
 
@@ -122,14 +124,13 @@ function valorePeriodo(dati, metrica) {
 
 export function mostraDettaglioEconomia(metrica) {
     dettaglio = metrica;
+    const riepilogoRicavi = metrica === 'vendite';
     $('riepilogo-economia').hidden = Boolean(metrica);
-    $('dettaglio-economia').hidden = !metrica;
-    if (metrica) {
-        $('titolo-dettaglio-economia').textContent = nomi[metrica];
-        aggiornaEconomia();
-    } else {
-        $('andamento-economia').replaceChildren();
-    }
+    $('riepilogo-ricavi').hidden = !riepilogoRicavi;
+    $('dettaglio-economia').hidden = !metrica || riepilogoRicavi;
+    if (metrica && !riepilogoRicavi) $('titolo-dettaglio-economia').textContent = nomi[metrica];
+    else $('andamento-economia').replaceChildren();
+    if (metrica) aggiornaEconomia();
 }
 
 export function aggiornaEconomia() {
@@ -139,7 +140,41 @@ export function aggiornaEconomia() {
     const opzioni = { parziali: annuale, mensile: annuale };
     const indicatori = $('indicatori-economia');
     indicatori.replaceChildren(...Object.keys(nomi).map(riquadro));
-    if (dettaglio) mostraAndamento(dettaglio);
+    if (dettaglio === 'vendite') $('riepilogo-ricavi').replaceChildren(riquadroVendite());
+    else if (dettaglio) mostraAndamento(dettaglio);
+
+    function riquadroVendite() {
+        const scarto = scarti.get('ricavi') ?? 0;
+        const { attuale } = periodoCruscotto(undefined, scarto, 'mese');
+        const totali = riepilogo(eventi, attuale);
+        const card = nodo('article');
+        card.className = 'cruscotto-card riquadro-vendite';
+        const titolo = nodo('h4', 'Ricavi');
+        titolo.id = 'titolo-riepilogo-ricavi';
+        titolo.tabIndex = -1;
+        const apri = pulsante();
+        apri.id = 'apri-tabella-ricavi';
+        apri.className = 'apri-dettaglio-economia';
+        const quantita = totali.numeroVendite;
+        apri.append(nodo('strong', `Hai venduto ${numero(quantita)} ${quantita === 1 ? 'copia' : 'copie'}`));
+        const dati = nodo('span');
+        dati.className = 'totali-vendite';
+        for (const metrica of ['ricavi', 'roi']) {
+            const dato = nodo('span', nomi[metrica]);
+            dato.append(nodo('b', valorePeriodo(totali, metrica)));
+            dati.append(dato);
+        }
+        apri.append(dati, nodo('small', 'Apri andamento e confronti'));
+        apri.addEventListener('click', () => document.dispatchEvent(new CustomEvent('irenus:dettaglio-economia', { detail: 'ricavi' })));
+        card.append(titolo, apri);
+        navigazionePeriodo(card, card, attuale, scarto, (passo, tastiera) => {
+            scarti.set('ricavi', scarto + passo);
+            const aggiornato = riquadroVendite();
+            card.replaceWith(aggiornato);
+            if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
+        }, { tipo: 'mese', precedenteVersoSinistra: true });
+        return card;
+    }
 
     function riquadro(metrica) {
         const scarto = scarti.get(metrica) ?? 0;
@@ -252,7 +287,7 @@ export function aggiornaEconomia() {
     }
 }
 
-function azzeraFiltro() {
+export function azzeraFiltro() {
     filtro = null;
     $('filtro-economico').replaceChildren();
     aggiornaFiltro();

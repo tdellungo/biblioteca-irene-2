@@ -1,5 +1,5 @@
 import { oggiRoma } from './dati-commerciali.mjs';
-import { filtraMagazzino } from './economia.mjs';
+import { azzeraFiltro, filtraMagazzino } from './economia.mjs';
 import { navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo } from './periodo-grafico.mjs';
 import { analisiVendite, fotografiaMagazzino, miglioriVenditePerRoi, preparaMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 
@@ -118,7 +118,21 @@ export function aggiornaMagazzino() {
     const altri = attuale.altriStati ? ` Stati non riconosciuti: ${attuale.altriStati}.` : '';
     $('copertura-magazzino').textContent = `Situazione al ${oggi}: ${attuale.numero} in vendita, ${attuale.personali} in collezione personale, ${attuale.cedute} cedute, ${attuale.escluse} perse o danneggiate fuori catalogo.${altri}`;
     const indicatori = $('indicatori-magazzino');
-    indicatore(indicatori, 'Copie in vendita', numero.format(attuale.numero));
+    const copieInVendita = elemento('article');
+    copieInVendita.className = 'cruscotto-card';
+    const apriCopie = elemento('button');
+    apriCopie.type = 'button';
+    apriCopie.className = 'apri-copie-in-vendita';
+    apriCopie.append(elemento('span', 'Copie in vendita'), elemento('strong', numero.format(attuale.numero)));
+    apriCopie.addEventListener('click', () => {
+        azzeraFiltro();
+        document.querySelector('[data-vista="catalogo"]').click();
+        const filtro = document.querySelector('[data-filter="vendita"]');
+        filtro.click();
+        filtro.focus();
+    });
+    copieInVendita.replaceChildren(apriCopie);
+    indicatori.append(copieInVendita);
     indicatore(indicatori, 'Capitale immobilizzato', denaro(attuale.immobilizzato),
         attuale.immobilizzato.mancanti ? `${attuale.immobilizzato.mancanti} senza costo` : '');
     indicatore(indicatori, 'Valore commerciale stimato', denaro(attuale.stimato),
@@ -135,6 +149,10 @@ export function aggiornaMagazzino() {
     confrontoGiacenze(periodi, righe, oggi);
     $('tempi-vendita-analisi').replaceChildren(graficoVendite(righe, oggi));
     $('classifica-roi-analisi').replaceChildren(classificaRoi(righe, oggi));
+    const storico = card('Top 10 per ROI di sempre');
+    aggiungiClassifica(storico, miglioriVenditePerRoi(righe, null, { limite: 10 }),
+        'Nel catalogo non ci sono vendite con prezzo noto e costo d’acquisto positivo.');
+    $('classifica-roi-storica').replaceChildren(storico);
 }
 
 function graficoVendite(righe, oggi) {
@@ -148,7 +166,7 @@ function graficoVendite(righe, oggi) {
     const lista = articolo.querySelector('.fasce-magazzino');
     articolo.insertBefore(elemento('p', `Durate registrate: ${vendite.numero}. Media: ${giorni(vendite.media)}. Mediana: ${giorni(vendite.mediana)}. Media del periodo precedente: ${giorni(confronto.media)}.`), lista);
     articolo.insertBefore(elemento('p', `Stime incluse nelle fasce: ${vendite.daInserimento} dalla data di inserimento, ${vendite.zeroStimati} a 0 giorni (dalla data di cessione). Media e mediana usano le sole durate registrate.`), lista);
-    navigazionePeriodo(articolo, lista, attuale, scartoVendite, (passo, tastiera) => {
+    navigazionePeriodo(articolo, null, attuale, scartoVendite, (passo, tastiera) => {
         scartoVendite += passo;
         const aggiornato = graficoVendite(righe, oggi);
         articolo.replaceWith(aggiornato);
@@ -167,9 +185,14 @@ function classificaRoi(righe, oggi) {
         articolo.replaceWith(aggiornato);
         if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
     }, { tipo: 'mese', precedenteVersoSinistra: true });
+    aggiungiClassifica(articolo, copie, 'Nel periodo non ci sono vendite con prezzo noto e costo d’acquisto positivo.');
+    return articolo;
+}
+
+function aggiungiClassifica(articolo, copie, messaggioVuoto) {
     if (!copie.length) {
-        articolo.append(elemento('p', 'Nel periodo non ci sono vendite con prezzo noto e costo d’acquisto positivo.'));
-        return articolo;
+        articolo.append(elemento('p', messaggioVuoto));
+        return;
     }
     const lista = elemento('ol');
     lista.className = 'classifica-roi';
@@ -188,7 +211,6 @@ function classificaRoi(righe, oggi) {
         lista.append(riga);
     }
     articolo.append(lista);
-    return articolo;
 }
 
 document.addEventListener('irenus:azzera-sessione', () => { scartoClassifica = 0; });

@@ -771,10 +771,19 @@ footer {
 }
 .anello-magazzino::after { content: ''; width: 56%; aspect-ratio: 1; background: #fff; border-radius: 50%; }
 
-.elenco-opportunita { list-style: none; padding: 0; margin: 0; }
-.elenco-opportunita li { padding: 10px 0; border-top: 1px solid #d7dce1; overflow-wrap: anywhere; }
-.elenco-opportunita li > span { display: block; }
-.elenco-opportunita p { margin: 4px 0 0; }
+.copia-opportunita {
+    display: grid;
+    grid-template-columns: minmax(54px, 30%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+    padding-block: 10px;
+    border-top: 1px solid #d7dce1;
+    overflow-wrap: anywhere;
+}
+.copia-opportunita .libro-miniatura { height: auto; aspect-ratio: 3 / 4; }
+.copia-opportunita span { display: block; }
+.copia-opportunita p { margin: 4px 0 0; }
+.copie-opportunita > [role="status"] { scroll-margin-block-start: 12px; }
 .scheda-opportunita {
     min-height: 44px; max-width: 100%; padding: 4px 0; border: 0; text-align: left;
     background: transparent; color: #155d87; font: inherit; font-weight: 700; text-decoration: underline;
@@ -958,15 +967,44 @@ footer {
 .tabella-economia th, .tabella-economia td { padding: 6px; border-bottom: 1px solid #e0e7eb; overflow-wrap: anywhere; }
 .tabella-economia th { background: #f0f5f6; text-align: left; }
 .tabella-economia button { min-height: 44px; padding: 5px; background: #fff; color: #155e63; border: 0; text-align: left; font: inherit; overflow-wrap: anywhere; cursor: pointer; }
-#priorita-opportunita > [role="status"] { scroll-margin-block-start: 12px; }
 @media (max-width: 700px) {
     #indicatori-economia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .indicatore-economia .periodo-grafico { grid-template-columns: 28px minmax(0, 1fr) 28px; gap: 1px; font-size: .75rem; }
     .tabella-economia { font-size: .85rem; }
 }
 
+#classifica-roi-storica { margin-top: 16px; }
 .classifica-roi { padding-inline-start: 1.5rem; }
 .classifica-roi li { padding: .5rem 0; border-top: 1px solid #e0e7eb; }
 .classifica-roi li > div { display: grid; gap: .25rem; }
 .classifica-roi span { overflow-wrap: anywhere; }
 .classifica-roi strong { display: block; margin-top: .5rem; }
+
+.riquadro-vendite { max-width: 38rem; margin-inline: auto; }
+.riquadro-vendite .apri-dettaglio-economia { gap: 20px; padding: 18px; }
+.riquadro-vendite .apri-dettaglio-economia strong { font-size: clamp(1.3rem, 5vw, 2rem); }
+.riquadro-vendite .totali-vendite {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0;
+}
+.riquadro-vendite .totali-vendite span { padding: 0; }
+.riquadro-vendite .totali-vendite span::after { content: none; }
+.totali-vendite b { display: block; margin-top: 6px; font-size: 1.15rem; }
+
+.apri-copie-in-vendita {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #155e63;
+    text-align: left;
+    font: 600 .9rem Arial, sans-serif;
+    cursor: pointer;
+}
+.apri-copie-in-vendita span::after { content: ' ›'; }
+.apri-copie-in-vendita:hover { background: #f0f7f8; }
