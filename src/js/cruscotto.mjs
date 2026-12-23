@@ -1,5 +1,5 @@
 // Navigazione e selezione del periodo; nessun accesso diretto a Firestore.
-import { aggiornaEconomia, azzeraPeriodiEconomia } from "./economia.mjs";
+import { aggiornaEconomia, azzeraPeriodiEconomia, mostraDettaglioEconomia } from "./economia.mjs";
 import { aggiornaMagazzino, azzeraPeriodoVendite } from './magazzino.mjs';
 import './opportunita.mjs';
 
@@ -26,15 +26,16 @@ function mostraDestinazione(destinazione) {
     document.body.classList.toggle('vista-cruscotto-attiva', corrente.vista === 'cruscotto');
     controlli.hidden = corrente.pannello === 'opportunita';
     if (!controlli.hidden) {
-        const primaDelPeriodo = corrente.pannello === 'magazzino' ? 'indicatori-magazzino' : 'titolo-economia';
+        const primaDelPeriodo = corrente.pannello === 'magazzino' ? 'indicatori-magazzino' : `titolo-${corrente.pannello}`;
         const elemento = document.getElementById(primaDelPeriodo);
         if (elemento.nextElementSibling !== controlli) elemento.after(controlli);
     }
+    mostraDettaglioEconomia(corrente.dettaglio ?? null);
     indietro.hidden = precedenti.length === 0;
 }
 
 function vaiA(destinazione) {
-    if (destinazione.vista === corrente.vista && destinazione.pannello === corrente.pannello) return;
+    if (destinazione.vista === corrente.vista && destinazione.pannello === corrente.pannello && destinazione.dettaglio === corrente.dettaglio) return;
     precedenti.push(corrente);
     mostraDestinazione(destinazione);
 }
@@ -45,12 +46,21 @@ viste.forEach(pulsante => pulsante.addEventListener('click', () => {
 }));
 
 sezioni.forEach(pulsante => pulsante.addEventListener('click', () => {
-    vaiA({ ...corrente, pannello: pulsante.dataset.pannello });
+    vaiA({ vista: corrente.vista, pannello: pulsante.dataset.pannello });
 }));
 
 indietro.addEventListener('click', () => {
     if (!precedenti.length) return;
+    const dettaglioChiuso = corrente.dettaglio;
     mostraDestinazione(precedenti.pop());
+    if (corrente.vista === 'cruscotto' && corrente.pannello === 'economia') {
+        const destinazione = corrente.dettaglio ? 'titolo-dettaglio-economia' : `${dettaglioChiuso}-periodo`;
+        const elemento = document.getElementById(destinazione);
+        if (elemento) {
+            elemento.focus();
+            return;
+        }
+    }
     const selettore = corrente.vista === 'cruscotto' ? '[data-pannello]' : '[data-vista]';
     document.querySelector(selettore + '[aria-pressed="true"]').focus();
 });
@@ -77,13 +87,18 @@ periodo.addEventListener('change', () => {
     aggiornaMagazzino();
 });
 
+function apriDettaglio(dettaglio) {
+    vaiA({ vista: 'cruscotto', pannello: 'economia', dettaglio });
+    const titolo = document.getElementById('titolo-dettaglio-economia');
+    titolo.focus({ preventScroll: true });
+    titolo.scrollIntoView({ block: 'start' });
+}
+
+document.addEventListener('irenus:dettaglio-economia', evento => apriDettaglio(evento.detail));
 document.getElementById('apri-ricavi').addEventListener('click', () => {
     periodo.value = 'mese';
     periodo.dispatchEvent(new Event('change'));
-    vaiA({ vista: 'cruscotto', pannello: 'economia' });
-    const ricavi = document.getElementById('ricavi-periodo') ?? document.getElementById('titolo-economia');
-    ricavi.focus();
-    ricavi.scrollIntoView({ block: 'center' });
+    apriDettaglio('ricavi');
 });
 
 aggiornaEconomia();

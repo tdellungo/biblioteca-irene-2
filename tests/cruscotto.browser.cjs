@@ -38,17 +38,17 @@ for(const larghezza of [1280,390,320]) {
  await p.setViewportSize({width:larghezza,height:850});
  await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
  assert.equal(await p.locator('#vista-catalogo').isVisible(),false);
- for(const [nome,id] of [['Economia','economia'],['Magazzino','magazzino'],['Opportunità','opportunita']]) {
+ for(const [nome,id] of [['Economia','economia'],['Magazzino','magazzino'],['Analisi','analisi'],['Opportunità','opportunita']]) {
   await p.getByRole('button',{name:nome,exact:true}).click();
   assert.equal(await p.locator('#pannello-'+id).isVisible(),true);
   assert.equal(await p.locator('.cruscotto-pannello:visible').count(),1);
-  assert.equal(await p.locator('.cruscotto-card:visible').count(),id==='opportunita'?3:id==='economia'?10:9);
+  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:8,analisi:2}[id]);
  }
  assert.equal(await p.locator('#periodo-tipo').isVisible(),false);
  await p.getByRole('button',{name:'Economia',exact:true}).click();
  for(const tipo of ['settimana','mese','anno']) {
   await p.locator('#periodo-tipo').selectOption(tipo);
-  assert.match(await p.locator('#stato-periodo').innerText(),/Periodo /);
+  assert(await p.locator('#ricavi-data-periodo').innerText());
  }
  await p.getByRole('button',{name:'Opportunità',exact:true}).click();
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'overflow orizzontale a '+larghezza);
@@ -61,7 +61,7 @@ for(const larghezza of [1280,390,320]) {
 await p.locator('#apri-ricavi').click();
 assert.equal(await p.locator('#pannello-economia').isVisible(), true);
 assert.equal(await p.locator('#periodo-tipo').inputValue(), 'mese');
-assert.equal(await p.locator('#ricavi-periodo').evaluate(el => el === document.activeElement), true);
+assert.equal(await p.locator('#titolo-dettaglio-economia').evaluate(el => el === document.activeElement), true);
 await p.locator('#btn-indietro').click();
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
 await p.getByRole('button',{name:'Opportunità',exact:true}).click();
@@ -90,6 +90,6 @@ assert.equal(await p.evaluate(()=>letture),letture);
 await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
 assert.equal(await p.locator('#pannello-economia').isVisible(),true);
 assert.deepEqual(errors,[]);
-console.log('PASS cruscotto Chromium: tre sezioni, selettore per periodo, scorciatoia Ricavi, tastiera, desktop e mobile 390/320px; catalogo preservato, nessuna rilettura o scrittura Firestore.');
+console.log('PASS cruscotto Chromium: quattro sezioni, selettore per periodo, scorciatoia Ricavi, tastiera, desktop e mobile 390/320px; catalogo preservato, nessuna rilettura o scrittura Firestore.');
 }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

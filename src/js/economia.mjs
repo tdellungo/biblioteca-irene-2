@@ -1,14 +1,13 @@
-import { graficoTemporale } from './grafico-temporale.mjs';
 import { movimenti, riepilogo, differenza, serie } from './motore-economico.mjs';
 import { fasce, fasceVendita, preparaMagazzino, selezionaCopieMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
-import { etichettaPeriodo, navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo } from './periodo-grafico.mjs';
+import { etichettaPeriodo, periodoCruscotto, scorrimentoOrizzontale } from './periodo-grafico.mjs';
 const $ = id => document.getElementById(id);
 const nomi={ricavi:'Ricavi',acquisti:'Acquisti',margine:'Margine lordo realizzato',roi:'ROI',cassa:'Saldo di cassa'};
 const numero = n => new Intl.NumberFormat('it-IT',{maximumFractionDigits:2}).format(n);
 const formato=(n,k)=>n===null?'Non calcolabile':`${numero(n)} ${k==='roi'?'%':'€'}`;
 let copie=null;
 let filtro=null;
-let metricaConfronto="ricavi";
+let dettaglio = null;
 const scarti = new Map();
 export function azzeraPeriodiEconomia() { scarti.clear(); }
 function seleziona(inizio,fine,tipo) {
@@ -101,101 +100,165 @@ export function filtraMagazzino(tipo, fascia, periodo, oggi, { opportunita = fal
     $('filtro-economico').scrollIntoView({ block: 'start' });
 }
 
-const tipoMovimento=k=>k==='acquisti'?'acquisto':k==='cassa'?'entrambi':'cessione';
-export function aggiornaEconomia() {
-    if(copie===null) return;
-    const indicatori=$('indicatori-economia'),grafici=$('grafici-economia');
-    indicatori.replaceChildren();grafici.replaceChildren();
-    const p = periodoCruscotto();
-    const annuale=$('periodo-tipo').value==='anno';
-    const opzioni={parziali:annuale,mensile:annuale};
-    const {eventi,qualita}=movimenti(copie),a=riepilogo(eventi,p.attuale,opzioni),b=riepilogo(eventi,p.precedente,opzioni);
-    $('stato-periodo').textContent=`${etichettaPeriodo(p.attuale)} · Periodo ${p.attuale.inizio} / ${p.attuale.fine}; confronto ${p.precedente.inizio} / ${p.precedente.fine}${p.inCorso?(annuale?' · Anno in corso — dati parziali (confronto alla stessa data dell’anno precedente)':' (periodo in corso)'):''}.`;
-    $('copertura-economia').textContent=`${a.numero} movimenti nel periodo, ${a.convenzionali} con data convenzionale da creato. Copertura catalogo: ${qualita.dateMancanti} movimenti senza data utilizzabile, ${qualita.convenzionali} date convenzionali, ${qualita.importiMancanti} importi mancanti/non validi. ${qualita.dateMancanti?'Totali con copertura storica incompleta: movimenti non databili esclusi.':'La copertura descrive solo i documenti presenti; non certifica lo storico reale.'} Gli importi ignoti non diventano zero.`;
-    for(const k of Object.keys(nomi)) {
-        const card=document.createElement('article');card.className='cruscotto-card';
-        const titolo=document.createElement('h4');titolo.textContent=nomi[k];
-        if (k === 'ricavi') {
-            card.id = 'ricavi-periodo';
-            card.tabIndex = -1;
-        }
-        const valore=document.createElement('strong');valore.textContent=formato(a[k],k)+(annuale&&a[k]!==null&&a.mancanti[k]?' · Totale parziale noto':'');
-        const delta=differenza(annuale&&a.mancanti[k]?null:a[k],annuale&&b.mancanti[k]?null:b[k]);
-        const confronto=document.createElement('p');
-        confronto.textContent=`Confronto: ${formato(b[k],k)}${annuale&&b.mancanti[k]?' (dati incompleti)':''}. Differenza: ${delta.assoluta===null?'non calcolabile':numero(delta.assoluta)+(k==='roi'?' punti percentuali':' €')}; variazione: ${delta.percentuale===null?'non calcolabile (base zero o dato incompleto)':numero(delta.percentuale)+'%'}.`;
-        card.append(titolo,valore,confronto);
-        if(annuale&&a.mancanti[k]) {const nota=document.createElement('p');nota.textContent=`${a.mancanti[k]} movimenti con ${k==='margine'||k==='roi'?'prezzo di cessione o costo di acquisto':'importo'} mancante/non valido. ${a[k]===null?'Nessun contributo sufficiente per determinare l’indicatore.':'Calcolo limitato ai contributi noti; confronto numerico sospeso.'}`;card.append(nota);}
-        if(!annuale&&k!=='roi'&&a[k]===null) {const nota=document.createElement('p');nota.textContent=`Totale parziale noto: ${formato(a.noti[k],k)}. Dati mancanti: il totale completo non è determinabile.`;card.append(nota);}
-        if(k==='roi'&&a.roi===null){const nota=document.createElement('p');nota.textContent='ROI non definito con costo totale nullo, nessuna vendita o dati incompleti.';card.append(nota);}
-        indicatori.append(card);
-    }
-    const azioni = { formato, seleziona: (dal, al, k) => seleziona(dal, al, tipoMovimento(k)) };
-    function serieGrafico(chiave, periodo, nome = nomi[chiave]) {
-        const cumulativa = chiave === 'cassa' || chiave === 'roi';
-        return { nome, chiave, righe: serie(eventi, periodo, opzioni).map(riga => {
-            const dati = cumulativa ? riepilogo(eventi, { inizio: periodo.inizio, fine: riga.fine }, opzioni) : riga;
-            return { ...riga, valore: dati[chiave], parziale: annuale && dati.mancanti[chiave] > 0,
-                filtroDa: cumulativa ? periodo.inizio : riga.inizio };
-        }) };
-    }
+const tipoMovimento = k => k === 'acquisti' ? 'acquisto' : k === 'cassa' ? 'entrambi' : 'cessione';
+const dataItaliana = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeZone: 'UTC' });
 
-    function grafico(id, titolo, metrica, gruppi) {
-        const scarto = scarti.get(id) ?? 0;
-        const periodi = periodoCruscotto(undefined, scarto);
-        const card = graficoTemporale(titolo, gruppi(periodi), metrica, azioni);
-        card.id = id;
-        navigazionePeriodo(card, card.querySelector('.andamento-temporale'), periodi.attuale, scarto, (passo, tastiera) => {
-            scarti.set(id, scarto + passo);
-            const aggiornato = id === 'grafico-confronto' ? graficoConfronto() : grafico(id, titolo, metrica, gruppi);
-            card.replaceWith(aggiornato);
-            if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
+function nodo(tag, testo) {
+    const elemento = document.createElement(tag);
+    if (testo !== undefined) elemento.textContent = testo;
+    return elemento;
+}
+
+function pulsante(testo) {
+    const elemento = nodo('button', testo);
+    elemento.type = 'button';
+    return elemento;
+}
+
+function valorePeriodo(dati, metrica) {
+    const valore = formato(dati[metrica], metrica);
+    return dati[metrica] !== null && dati.mancanti[metrica] ? valore + ' · parziale' : valore;
+}
+
+export function mostraDettaglioEconomia(metrica) {
+    dettaglio = metrica;
+    $('riepilogo-economia').hidden = Boolean(metrica);
+    $('dettaglio-economia').hidden = !metrica;
+    if (metrica) {
+        $('titolo-dettaglio-economia').textContent = nomi[metrica];
+        aggiornaEconomia();
+    } else {
+        $('andamento-economia').replaceChildren();
+    }
+}
+
+export function aggiornaEconomia() {
+    if (copie === null) return;
+    const { eventi, qualita } = movimenti(copie);
+    const annuale = $('periodo-tipo').value === 'anno';
+    const opzioni = { parziali: annuale, mensile: annuale };
+    const indicatori = $('indicatori-economia');
+    indicatori.replaceChildren(...Object.keys(nomi).map(riquadro));
+    if (dettaglio) mostraAndamento(dettaglio);
+
+    function riquadro(metrica) {
+        const scarto = scarti.get(metrica) ?? 0;
+        const { attuale } = periodoCruscotto(undefined, scarto);
+        const card = nodo('article');
+        card.className = 'cruscotto-card indicatore-economia';
+        card.dataset.indicatore = metrica;
+
+        const apri = pulsante();
+        apri.id = metrica + '-periodo';
+        apri.className = 'apri-dettaglio-economia';
+        const totali = riepilogo(eventi, attuale, opzioni);
+        apri.append(nodo('span', nomi[metrica]), nodo('strong', valorePeriodo(totali, metrica)));
+        if (metrica === 'ricavi' || metrica === 'acquisti') {
+            const vendite = metrica === 'ricavi';
+            const quantita = vendite ? totali.numeroVendite : totali.numeroAcquisti;
+            const nome = vendite ? (quantita === 1 ? 'copia venduta' : 'copie vendute')
+                : (quantita === 1 ? 'copia acquistata' : 'copie acquistate');
+            apri.append(nodo('small', `${numero(quantita)} ${nome}`));
+        }
+        apri.addEventListener('click', () => document.dispatchEvent(new CustomEvent('irenus:dettaglio-economia', { detail: metrica })));
+        const periodo = nodo('div');
+        periodo.className = 'periodo-grafico';
+        const nome = nodo('span', etichettaPeriodo(attuale));
+        nome.id = metrica + '-data-periodo';
+        nome.setAttribute('aria-live', 'polite');
+        apri.setAttribute('aria-describedby', nome.id);
+
+        const naviga = (passo, simbolo, etichetta) => {
+            const button = pulsante(simbolo);
+            button.dataset.passo = passo;
+            button.setAttribute('aria-label', `${etichetta} per ${nomi[metrica]}`);
+            button.disabled = passo === 1 && scarto === 0;
+            button.addEventListener('click', () => cambia(passo, true));
+            return button;
+        };
+        periodo.append(naviga(-1, '‹', 'Periodo precedente'), nome, naviga(1, '›', 'Periodo successivo'));
+        card.append(apri, periodo);
+        scorrimentoOrizzontale(card, passo => {
+            if (passo < 0 || scarto < 0) cambia(passo, false);
         });
         return card;
+
+        function cambia(passo, mantieniFocus) {
+            scarti.set(metrica, scarto + passo);
+            const aggiornato = riquadro(metrica);
+            card.replaceWith(aggiornato);
+            if (mantieniFocus) {
+                (aggiornato.querySelector(`[data-passo="${passo}"]:enabled`) ?? aggiornato.querySelector('[data-passo]:enabled'))
+                    ?.focus({ preventScroll: true });
+            }
+        }
     }
 
-    function graficoConfronto() {
-        const k = metricaConfronto;
-        const confronto = grafico('grafico-confronto', 'Confronto temporale', k, ({ attuale, precedente }) => [
-            serieGrafico(k, attuale, 'Periodo attuale'),
-            serieGrafico(k, precedente, 'Periodo di confronto')
-        ]);
-        const etichetta = document.createElement('label');
-        etichetta.textContent = 'Indicatore da confrontare ';
-        const selettore = document.createElement('select');
-        selettore.id = 'metrica-confronto';
-        for (const [chiave, nome] of Object.entries(nomi)) selettore.add(new Option(nome, chiave));
-        selettore.value = k;
-        selettore.addEventListener('change', () => {
-            metricaConfronto = selettore.value;
-            confronto.replaceWith(graficoConfronto());
-            $('metrica-confronto').focus({ preventScroll: true });
-        });
-        etichetta.append(selettore);
-        confronto.insertBefore(etichetta, confronto.querySelector('.legenda-temporale'));
-        return confronto;
+    function mostraAndamento(metrica) {
+        const { attuale, precedente } = periodoCruscotto(undefined, scarti.get(metrica) ?? 0);
+        const area = $('andamento-economia');
+        const a = riepilogo(eventi, attuale, opzioni);
+        const b = riepilogo(eventi, precedente, opzioni);
+        const delta = differenza(a.mancanti[metrica] ? null : a[metrica], b.mancanti[metrica] ? null : b[metrica]);
+        const unita = metrica === 'roi' ? ' punti percentuali' : ' €';
+        area.replaceChildren(
+            nodo('p', `${etichettaPeriodo(attuale)} · ${valorePeriodo(a, metrica)}. Periodo precedente: ${etichettaPeriodo(precedente)} · ${valorePeriodo(b, metrica)}.`),
+            nodo('p', `Differenza: ${delta.assoluta === null ? 'non calcolabile' : numero(delta.assoluta) + unita}. Variazione: ${delta.percentuale === null ? 'non calcolabile' : numero(delta.percentuale) + '%'}.`)
+        );
+        if (a.mancanti[metrica] || b.mancanti[metrica] || qualita.dateMancanti || a.convenzionali || b.convenzionali) {
+            area.append(nodo('p', `Movimenti con importi mancanti per l’indicatore: ${a.mancanti[metrica]} nel periodo e ${b.mancanti[metrica]} nel precedente. Date convenzionali: ${a.convenzionali} nel periodo e ${b.convenzionali} nel precedente. Movimenti senza data nel catalogo: ${qualita.dateMancanti}.`));
+        }
+        if (metrica === 'roi') area.append(nodo('p', 'Il ROI è il rapporto tra margine e costo delle copie cedute. Serve un costo complessivo positivo.'));
+        if (metrica === 'cassa') area.append(nodo('p', 'Il saldo di cassa è la differenza tra ricavi e acquisti registrati nel periodo.'));
+
+        const tabella = nodo('table');
+        tabella.append(nodo('caption', 'Valori cumulati dall’inizio di ciascun periodo'));
+        const testa = tabella.createTHead().insertRow();
+        for (const nome of ['Fino al', 'Totale', 'Confronto fino al', 'Totale precedente']) {
+            const colonna = nodo('th', nome);
+            colonna.scope = 'col';
+            testa.append(colonna);
+        }
+        const attuali = serie(eventi, attuale, opzioni);
+        const precedenti = serie(eventi, precedente, opzioni);
+        const corpo = tabella.createTBody();
+        for (let i = 0; i < Math.max(attuali.length, precedenti.length); i++) {
+            const riga = corpo.insertRow();
+            aggiungiValore(riga, attuale, attuali[i]);
+            aggiungiValore(riga, precedente, precedenti[i]);
+        }
+        const contenitore = nodo('div');
+        contenitore.className = 'tabella-economia';
+        contenitore.append(tabella);
+        area.append(contenitore);
+
+        function aggiungiValore(riga, periodo, fineFascia) {
+            const data = riga.insertCell();
+            const valore = riga.insertCell();
+            if (!fineFascia) {
+                data.textContent = '—';
+                valore.textContent = '—';
+                return;
+            }
+            const { fine } = fineFascia;
+            const dataFormattata = dataItaliana.format(new Date(fine));
+            data.textContent = dataFormattata;
+            const cumulato = riepilogo(eventi, { inizio: periodo.inizio, fine }, opzioni);
+            const collegamento = pulsante(valorePeriodo(cumulato, metrica));
+            collegamento.setAttribute('aria-label', `${collegamento.textContent}. Apri il catalogo fino al ${dataFormattata}`);
+            collegamento.addEventListener('click', () => seleziona(periodo.inizio, fine, tipoMovimento(metrica)));
+            valore.append(collegamento);
+        }
     }
-
-    grafici.append(
-        grafico('grafico-acquisti', 'Acquisti e ricavi nel tempo', 'ricavi', ({ attuale }) =>
-            [serieGrafico('acquisti', attuale), serieGrafico('ricavi', attuale)]),
-        grafico('grafico-margine', 'Ricavi e margine lordo', 'ricavi', ({ attuale }) =>
-            [serieGrafico('ricavi', attuale), serieGrafico('margine', attuale)]),
-        grafico('grafico-cassa', 'Saldo di cassa cumulativo', 'cassa', ({ attuale }) => [serieGrafico('cassa', attuale)]),
-        grafico('grafico-roi', 'ROI cumulativo realizzato', 'roi', ({ attuale }) => [serieGrafico('roi', attuale)]),
-        graficoConfronto()
-    );
-
 }
+
 function azzeraFiltro() {
     filtro = null;
     $('filtro-economico').replaceChildren();
     aggiornaFiltro();
 }
 document.addEventListener('irenus:torna-inizio', azzeraFiltro);
-document.addEventListener('irenus:azzera-sessione', () => {
-    metricaConfronto = 'ricavi';
-    azzeraFiltro();
-});
+document.addEventListener('irenus:azzera-sessione', azzeraFiltro);
 document.addEventListener('irenus:catalogo', e => {
     copie = e.detail;
     aggiornaEconomia();

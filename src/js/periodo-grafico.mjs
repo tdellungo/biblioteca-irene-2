@@ -1,8 +1,7 @@
 import { oggiRoma } from './dati-commerciali.mjs';
 import { periodi, sposta } from './motore-economico.mjs';
 
-export function periodoCruscotto(oggi = oggiRoma(), scarto = 0) {
-    const tipo = document.getElementById('periodo-tipo').value;
+export function periodoCruscotto(oggi = oggiRoma(), scarto = 0, tipo = document.getElementById('periodo-tipo').value) {
     let valore;
     if (tipo === 'settimana') {
         const giovedi = new Date(sposta(oggi, scarto * 7) + 'T00:00:00Z');
@@ -19,8 +18,7 @@ export function periodoCruscotto(oggi = oggiRoma(), scarto = 0) {
     return periodi({ tipo, valore, includiFinoAOggi: true }, oggi);
 }
 
-export function etichettaPeriodo({ inizio, fine }) {
-    const tipo = document.getElementById('periodo-tipo').value;
+export function etichettaPeriodo({ inizio }, tipo = document.getElementById('periodo-tipo').value) {
     const formato = { timeZone: 'UTC' };
     if (tipo !== 'settimana') {
         formato.year = 'numeric';
@@ -31,12 +29,12 @@ export function etichettaPeriodo({ inizio, fine }) {
     return data.formatRange(new Date(inizio), new Date(sposta(inizio, 6)));
 }
 
-export function navigazionePeriodo(card, superficie, periodo, scarto, cambia) {
+export function navigazionePeriodo(card, superficie, periodo, scarto, cambia, { tipo, precedenteVersoSinistra = false } = {}) {
     const nav = document.createElement('div');
     nav.className = 'periodo-grafico';
     const nome = document.createElement('span');
     nome.setAttribute('aria-live', 'polite');
-    nome.textContent = etichettaPeriodo(periodo);
+    nome.textContent = etichettaPeriodo(periodo, tipo);
     const pulsante = (passo, testo, simbolo) => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -50,6 +48,13 @@ export function navigazionePeriodo(card, superficie, periodo, scarto, cambia) {
     nav.append(pulsante(-1, 'Periodo precedente', '‹'), nome, pulsante(1, 'Periodo successivo', '›'));
     card.querySelector('h4').after(nav);
 
+    scorrimentoOrizzontale(superficie, direzione => {
+        const passo = precedenteVersoSinistra ? direzione : -direzione;
+        if (passo < 0 || scarto < 0) cambia(passo, false);
+    });
+}
+
+export function scorrimentoOrizzontale(superficie, scorri) {
     superficie.classList.add('scorrimento-periodo');
     let inizio;
     let completato = false;
@@ -74,7 +79,7 @@ export function navigazionePeriodo(card, superficie, periodo, scarto, cambia) {
         inizio = null;
         if (Math.abs(x) < 45 || Math.abs(x) <= Math.abs(y) * 1.4) return;
         completato = true;
-        if (x > 0 || scarto < 0) cambia(x > 0 ? -1 : 1, false);
+        scorri(Math.sign(x));
     });
 }
 

@@ -68,7 +68,7 @@ export function riepilogo(eventi, periodo, {parziali=false}={}) {
         cassa:a.mancanti||r.mancanti?null:r.noto-a.noto,
         noti:{ricavi:r.noto,acquisti:a.noto,margine,cassa:r.noto-a.noto},
         mancanti:{ricavi:r.mancanti,acquisti:a.mancanti,margine:mancanti},
-        numero:dentro.length,convenzionali:dentro.filter(e=>e.convenzionale).length};
+        numero:dentro.length, numeroAcquisti:acquisti.length, numeroVendite:vendite.length, convenzionali:dentro.filter(e=>e.convenzionale).length};
     risultato.mancanti.roi=mancanti;
     risultato.mancanti.cassa=a.mancanti+r.mancanti;
     if(parziali) {

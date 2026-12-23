@@ -22,7 +22,7 @@ test('priorità da 90 giorni, anche da caricamento, con ordine stabile e costi i
     const dati = analizzaOpportunita(copie, oggi);
     assert.deepEqual(dati.priorita.map(({ id, giorni, costo }) => [id, giorni, costo]),
         [['vecchia senza data', distanza('2010-01-01', oggi), null], ['365', 365, null], ['90-a', 90, 0], ['90-b', 90, null]]);
-    assert.deepEqual(dati.fasce.map(voce => voce.numero), [1, 2, 0, 2, 2]);
+    assert.deepEqual(dati.fasce.map(voce => voce.numero), [0, 0, 0, 0, 3, 0, 0, 2, 2]);
     for (const { id, numero } of dati.fasce) {
         assert.equal(selezionaCopieMagazzino(preparaMagazzino(copie, oggi), { tipo: 'anzianita', fascia: id }).length, numero);
     }

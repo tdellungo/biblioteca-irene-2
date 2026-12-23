@@ -86,6 +86,10 @@ async function verificaOpportunita() {
         assert.match(await priorita.locator('li').first().innerText(), /Libro antico.*Costo di acquisto: 0,00/s);
         await priorita.getByRole('button', { name: 'Successiva' }).click();
         assert.deepEqual(await priorita.locator('li button').allTextContents(), ['Libro serie 6', 'Libro serie 7', 'Libro serie 8', 'Libro soglia']);
+        assert(await priorita.locator('li button').first().evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return el === document.activeElement && rect.top >= 0 && rect.bottom <= innerHeight;
+        }));
         assert.match(await priorita.locator('li').last().innerText(), /90 giorni.*non disponibile/);
         await priorita.getByRole('button', { name: 'Precedente' }).click();
         assert.match(await prezzi.locator('li').nth(0).innerText(), /Vendite comparabili.*20,00.*22,00/);
@@ -104,8 +108,8 @@ async function verificaOpportunita() {
         assert.equal(await pannello.innerText(), prima);
 
         for (const [fascia, titoli] of [
-            ['0-89', ['Libro recente']], ['90-179', ['Libro soglia', ...Array.from({ length: 9 }, (_, i) => 'Libro serie ' + i)]],
-            ['365+', ['Libro antico', 'Libro senza data']], ['ignota', ['Libro futuro']]
+            ['61-90', ['Libro recente', 'Libro soglia']], ['91-180', Array.from({ length: 9 }, (_, i) => 'Libro serie ' + i)],
+            ['361+', ['Libro antico', 'Libro senza data']], ['ignota', ['Libro futuro']]
         ]) {
             const barra = pannello.locator(`[data-fascia="${fascia}"]`);
             assert.equal(Number(await barra.locator('strong').textContent()), titoli.length);

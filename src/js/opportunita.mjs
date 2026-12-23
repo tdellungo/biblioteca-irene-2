@@ -48,11 +48,22 @@ function elenco(contenitore, righe, descrivi, vuoto, pagina = 0) {
     stato.setAttribute('role', 'status');
     const controlli = nodo('div');
     controlli.className = 'pagine-opportunita';
-    const precedente = pulsante('Precedente', () => mostra(pagina - 1));
-    const successiva = pulsante('Successiva', () => mostra(pagina + 1));
+    const precedente = pulsante('Precedente', () => cambiaPagina(-1));
+    const successiva = pulsante('Successiva', () => cambiaPagina(1));
     controlli.append(precedente, successiva);
     contenitore.append(stato, lista);
     if (righe.length > perPagina) contenitore.append(controlli);
+
+    function cambiaPagina(passo) {
+        mostra(pagina + passo);
+        if (contenitore.id === 'priorita-opportunita') {
+            lista.querySelector('button').focus({ preventScroll: true });
+            stato.scrollIntoView({ block: 'start' });
+        } else {
+            (passo > 0 ? (successiva.disabled ? precedente : successiva)
+                : (precedente.disabled ? successiva : precedente)).focus();
+        }
+    }
 
     function mostra(indice) {
         pagina = Math.max(0, Math.min(indice, Math.ceil(righe.length / perPagina) - 1));
@@ -72,8 +83,6 @@ function elenco(contenitore, righe, descrivi, vuoto, pagina = 0) {
         contenitore.dataset.pagina = pagina;
         precedente.disabled = pagina === 0;
         successiva.disabled = fine === righe.length;
-        if (document.activeElement === precedente && precedente.disabled) successiva.focus();
-        if (document.activeElement === successiva && successiva.disabled) precedente.focus();
     }
 
     mostra(pagina);

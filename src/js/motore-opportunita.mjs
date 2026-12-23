@@ -22,7 +22,7 @@ export function analizzaOpportunita(copie, oggi = oggiRoma()) {
     return {
         inVendita,
         fasce: fasce.map(voce => ({ ...voce, numero: inVendita.filter(copia => copia.fascia === voce.id).length })),
-        priorita: inVendita.filter(copia => copia.giorni !== null && copia.giorni > fasce[0].limite)
+        priorita: inVendita.filter(copia => copia.giorni !== null && copia.giorni >= 90)
             .sort((a, b) => b.giorni - a.giorni)
     };
 }

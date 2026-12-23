@@ -1,7 +1,7 @@
 import { oggiRoma } from './dati-commerciali.mjs';
 import { filtraMagazzino } from './economia.mjs';
 import { navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo } from './periodo-grafico.mjs';
-import { analisiVendite, fotografiaMagazzino, preparaMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
+import { analisiVendite, fotografiaMagazzino, miglioriVenditePerRoi, preparaMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 
 const $ = id => document.getElementById(id);
 const numero = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
@@ -9,6 +9,7 @@ const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR'
 const colori = ['#176da1', '#247862', '#8e541e', '#744991', '#535e6c'];
 let copie = window.irenusCopie ?? null;
 let scartoVendite = 0;
+let scartoClassifica = 0;
 export function azzeraPeriodoVendite() { scartoVendite = 0; }
 
 function elemento(tag, testo) {
@@ -53,7 +54,7 @@ function grafico(tipo, righe, periodo, oggi) {
         const segmenti = valori.flatMap((valore, indice) => {
             if (!valore) return [];
             const fine = inizio + valore / totale * 100;
-            const segmento = `${colori[indice]} ${inizio}% ${fine}%`;
+            const segmento = `${colori[indice % colori.length]} ${inizio}% ${fine}%`;
             inizio = fine;
             return [segmento];
         });
@@ -76,7 +77,7 @@ function grafico(tipo, righe, periodo, oggi) {
         rigaFiltro.dataset.fascia = riga.id;
         rigaFiltro.disabled = riga.numero === 0;
         const valore = capitale ? denaro(riga.capitale) : numero.format(riga.numero);
-        const colore = colori[Math.min(indice, colori.length - 1)];
+        const colore = riga.id === 'ignota' || riga.id === 'senza-cessione' ? '#535e6c' : colori[indice % colori.length];
         rigaFiltro.append(elemento('span', riga.nome));
         const pista = elemento('span');
         pista.className = capitale ? 'campione-magazzino' : 'pista-magazzino';
@@ -128,32 +129,69 @@ export function aggiornaMagazzino() {
     const periodi = periodoCruscotto(oggi);
     const grafici = $('grafici-magazzino');
     grafici.append(grafico('anzianita', attuale.fasce, periodi.attuale, oggi),
-        grafico('capitale', attuale.fasce, periodi.attuale, oggi), graficoVendite());
+        grafico('capitale', attuale.fasce, periodi.attuale, oggi));
     indicatore(grafici, 'Indice di rotazione', 'Non determinabile',
         'Manca uno storico dello stato di vendita sufficiente per calcolare il capitale medio immobilizzato.');
     confrontoGiacenze(periodi, righe, oggi);
-
-    function graficoVendite() {
-        const { attuale, precedente } = periodoCruscotto(oggi, scartoVendite);
-        const vendite = analisiVendite(righe, attuale);
-        const confronto = analisiVendite(righe, precedente);
-        const articolo = grafico('vendita', [...vendite.fasce, {
-            id: 'senza-cessione', nome: 'Data di cessione non determinabile · fuori dal calcolo del periodo',
-            numero: vendite.senzaCessione
-        }], attuale, oggi);
-        const lista = articolo.querySelector('.fasce-magazzino');
-        articolo.insertBefore(elemento('p', `Durate registrate: ${vendite.numero}. Media: ${giorni(vendite.media)}. Mediana: ${giorni(vendite.mediana)}. Media del periodo precedente: ${giorni(confronto.media)}.`), lista);
-        articolo.insertBefore(elemento('p', `Stime incluse nelle fasce: ${vendite.daInserimento} dalla data di inserimento, ${vendite.zeroStimati} a 0 giorni (dalla data di cessione). Media e mediana usano le sole durate registrate.`), lista);
-        navigazionePeriodo(articolo, lista, attuale, scartoVendite, (passo, tastiera) => {
-            scartoVendite += passo;
-            const aggiornato = graficoVendite();
-            articolo.replaceWith(aggiornato);
-            if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
-        });
-        return articolo;
-    }
+    $('tempi-vendita-analisi').replaceChildren(graficoVendite(righe, oggi));
+    $('classifica-roi-analisi').replaceChildren(classificaRoi(righe, oggi));
 }
 
+function graficoVendite(righe, oggi) {
+    const { attuale, precedente } = periodoCruscotto(oggi, scartoVendite);
+    const vendite = analisiVendite(righe, attuale);
+    const confronto = analisiVendite(righe, precedente);
+    const articolo = grafico('vendita', [...vendite.fasce, {
+        id: 'senza-cessione', nome: 'Data di cessione non determinabile · fuori dal calcolo del periodo',
+        numero: vendite.senzaCessione
+    }], attuale, oggi);
+    const lista = articolo.querySelector('.fasce-magazzino');
+    articolo.insertBefore(elemento('p', `Durate registrate: ${vendite.numero}. Media: ${giorni(vendite.media)}. Mediana: ${giorni(vendite.mediana)}. Media del periodo precedente: ${giorni(confronto.media)}.`), lista);
+    articolo.insertBefore(elemento('p', `Stime incluse nelle fasce: ${vendite.daInserimento} dalla data di inserimento, ${vendite.zeroStimati} a 0 giorni (dalla data di cessione). Media e mediana usano le sole durate registrate.`), lista);
+    navigazionePeriodo(articolo, lista, attuale, scartoVendite, (passo, tastiera) => {
+        scartoVendite += passo;
+        const aggiornato = graficoVendite(righe, oggi);
+        articolo.replaceWith(aggiornato);
+        if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
+    });
+    return articolo;
+}
+
+function classificaRoi(righe, oggi) {
+    const { attuale } = periodoCruscotto(oggi, scartoClassifica, 'mese');
+    const copie = miglioriVenditePerRoi(righe, attuale);
+    const articolo = card('Le cinque copie con il ROI più alto');
+    navigazionePeriodo(articolo, articolo, attuale, scartoClassifica, (passo, tastiera) => {
+        scartoClassifica += passo;
+        const aggiornato = classificaRoi(righe, oggi);
+        articolo.replaceWith(aggiornato);
+        if (tastiera) ripristinaFocusPeriodo(aggiornato, passo);
+    }, { tipo: 'mese', precedenteVersoSinistra: true });
+    if (!copie.length) {
+        articolo.append(elemento('p', 'Nel periodo non ci sono vendite con prezzo noto e costo d’acquisto positivo.'));
+        return articolo;
+    }
+    const lista = elemento('ol');
+    lista.className = 'classifica-roi';
+    for (const copia of copie) {
+        const riga = elemento('li');
+        const scheda = elemento('button', copia.titolo);
+        scheda.type = 'button';
+        scheda.className = 'scheda-opportunita';
+        scheda.setAttribute('aria-label', `Apri scheda: ${copia.titolo}${copia.autore ? ' · ' + copia.autore : ''}`);
+        scheda.addEventListener('click', () => window.mostraScheda(copia.id));
+        const dati = elemento('div');
+        dati.append(scheda);
+        if (copia.autore) dati.append(elemento('span', copia.autore));
+        dati.append(elemento('span', `Costo ${euro.format(copia.costo)} · Vendita ${euro.format(copia.ricavo)}`));
+        riga.append(dati, elemento('strong', numero.format(copia.roi) + ' %'));
+        lista.append(riga);
+    }
+    articolo.append(lista);
+    return articolo;
+}
+
+document.addEventListener('irenus:azzera-sessione', () => { scartoClassifica = 0; });
 document.addEventListener('irenus:catalogo', evento => {
     copie = evento.detail;
     aggiornaMagazzino();

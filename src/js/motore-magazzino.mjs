@@ -2,19 +2,20 @@ import { copiaFuoriCatalogo, permanenzaInVendita } from './stato-copia.mjs';
 import { dataAcquistoEffettiva, dataCatalogo, importo, indicizzaVenditeComparabili, oggiRoma, stimaCommerciale } from './dati-commerciali.mjs';
 import { distanza } from './motore-economico.mjs';
 
+function fascePerGiorni(limiti) {
+    return [...limiti, Infinity].map((limite, indice) => {
+        const min = indice ? limiti[indice - 1] + 1 : 0;
+        return limite === Infinity ? { id: `${min}+`, limite, nome: `Oltre ${min - 1} giorni` }
+            : { id: `${min}-${limite}`, limite, nome: `${min}–${limite} giorni` };
+    });
+}
+
 export const fasce = [
-    { id: '0-89', limite: 89, nome: '0–89 giorni' },
-    { id: '90-179', limite: 179, nome: '90–179 giorni' },
-    { id: '180-364', limite: 364, nome: '180–364 giorni' },
-    { id: '365+', limite: Infinity, nome: '365 giorni e oltre' },
+    ...fascePerGiorni([7, 15, 30, 60, 90, 180, 360]),
     { id: 'ignota', nome: 'Non determinabile' }
 ];
 
-export const fasceVendita = [7, 15, 30, 60, 90, 180, 365, Infinity].map((limite, indice, limiti) => {
-    const min = indice ? limiti[indice - 1] + 1 : 0;
-    return limite === Infinity ? { id: '366+', limite, nome: 'Oltre 365 giorni' }
-        : { id: `${min}-${limite}`, limite, nome: `${min}–${limite} giorni` };
-});
+export const fasceVendita = fascePerGiorni([7, 15, 30, 60, 90, 180, 365]);
 
 export const tipiMagazzino = {
     anzianita: 'Anzianità delle copie in vendita',
@@ -56,6 +57,9 @@ export function preparaMagazzino(copie, oggi = oggiRoma()) {
             (inserimento && inserimento <= cessione ? distanza(inserimento, cessione) : 0);
         return {
             id: copia.id,
+            titolo: copia.titolo || 'Senza titolo',
+            autore: copia.autore,
+            ricavo: cessione ? importoNonNegativo(copia.prezzoCessione) : null,
             stato: copia.stato || 'collezione',
             costo: importoNonNegativo(copia.prezzoAcquisto),
             stima: copia.stato === 'vendita' ? stimaCommerciale(copia, comparabili).valore : null,
@@ -96,6 +100,15 @@ export function analisiVendite(righe, periodo) {
             ...voce, numero: gruppi.get(voce.id).length
         }))
     };
+}
+
+export function miglioriVenditePerRoi(righe, periodo) {
+    return venditeNelPeriodo(righe.filter(copia => copia.stato === 'ceduto'), periodo)
+        .filter(copia => copia.costo > 0 && copia.ricavo !== null)
+        .map(copia => ({ ...copia, roi: (copia.ricavo - copia.costo) / copia.costo * 100 }))
+        .filter(copia => Number.isFinite(copia.roi))
+        .sort((a, b) => b.roi - a.roi || b.cessione.localeCompare(a.cessione))
+        .slice(0, 5);
 }
 
 export function fotografiaMagazzino(righe, data, oggi = oggiRoma()) {

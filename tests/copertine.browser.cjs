@@ -120,7 +120,7 @@ async function verificaCopertine() {
 
         await pagina.locator('[data-vista="cruscotto"]').click();
         await pagina.getByRole('button', { name: 'Opportunità', exact: true }).click();
-        await pagina.locator('#invenduti-opportunita [data-fascia="180-364"]').press('Enter');
+        await pagina.locator('#invenduti-opportunita [data-fascia="181-360"]').press('Enter');
         assert.equal(await libri.count(), 2);
         assert(await pagina.locator('#filtro-economico').isVisible());
         assert.equal(await riga('Autrice Alfa').locator('button').count(), 1);

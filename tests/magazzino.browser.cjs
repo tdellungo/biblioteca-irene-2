@@ -11,15 +11,15 @@ const copie = [
     { id: 'alto', titolo: 'Libro costoso', stato: 'vendita', dataAcquisto: '2026-12-01', prezzoAcquisto: 30, stimaValore: 0 },
     { id: 'anziano', titolo: 'Libro senza data effettiva', stato: 'vendita', creato: '2022-01-01', prezzoAcquisto: 0 },
     { id: 'personale', titolo: 'Libro personale', stato: 'collezione', prezzoAcquisto: 50 },
-    { id: 'ceduto', titolo: 'Libro ceduto', stato: 'ceduto', dataAcquisto: '2026-12-01', creato: '2026-12-01', dataCessione: '2026-12-03' },
-    { id: 'prima', titolo: 'Libro ceduto a novembre', stato: 'ceduto', dataAcquisto: '2026-10-25', creato: '2026-10-25', dataCessione: '2026-11-02' },
+    { id: 'ceduto', titolo: 'Libro ceduto', stato: 'ceduto', dataAcquisto: '2026-12-01', creato: '2026-12-01', dataCessione: '2026-12-03', prezzoAcquisto: 10, prezzoCessione: 30 },
+    { id: 'prima', titolo: 'Libro ceduto a novembre', stato: 'ceduto', dataAcquisto: '2026-10-25', creato: '2026-10-25', dataCessione: '2026-11-02', prezzoAcquisto: 20, prezzoCessione: 25 },
     { id: 'senza-cessione', titolo: 'Libro ceduto senza data', stato: 'ceduto', dataAcquisto: '2026-11-01', creato: '2026-12-04' }
 ];
 
 async function verificaMagazzino() {
     const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true, timeout: 15000 });
     try {
-        const pagina = await browser.newPage({ timezoneId: 'Europe/Rome', serviceWorkers: 'block' });
+        const pagina = await browser.newPage({ timezoneId: 'Europe/Rome', serviceWorkers: 'block', hasTouch: true });
         const errori = [];
         const richiesteEsterne = [];
         pagina.on('pageerror', errore => errori.push(errore.message));
@@ -85,27 +85,54 @@ async function verificaMagazzino() {
         assert.match(await indicatori.innerText(), /50,00/);
         assert.match(await indicatori.innerText(), /12,00/);
         assert.equal(await indicatori.locator('article').count(), 4);
-        const tempi = grafico('Tempi di vendita delle copie cedute');
-        assert.match(await tempi.innerText(), /1 dalla data di inserimento, 0 a 0 giorni/);
         const giacenze = grafico('Confronto delle giacenze e andamento del capitale');
         assert.match(await giacenze.innerText(), /2026-12-07: 4 copie.*2026-11-07: consistenza e capitale immobilizzato non determinabili/s);
+        const analisi = pagina.getByRole('button', { name: 'Analisi', exact: true });
+        await analisi.click();
+        const tempi = pagina.locator('#tempi-vendita-analisi');
+        const classifica = pagina.locator('#classifica-roi-analisi');
+        assert.match(await tempi.innerText(), /1 dalla data di inserimento, 0 a 0 giorni/);
+        assert.match(await classifica.innerText(), /dicembre 2026.*Libro ceduto.*200 %/s);
+        assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await tempi.getByRole('button', { name: 'Periodo precedente' }).click();
         assert.match(await tempi.locator('.periodo-grafico').innerText(), /novembre 2026/);
         assert.equal(await tempi.locator('[data-fascia="8-15"] strong').innerText(), '1');
-        assert.match(await giacenze.innerText(), /2026-12-07: 4 copie/);
+        assert.match(await classifica.locator('.periodo-grafico').innerText(), /dicembre 2026/);
         await tempi.getByRole('button', { name: 'Periodo successivo' }).click();
 
-        await grafico('Capitale immobilizzato').locator('[data-fascia="0-89"]').press('Enter');
+        const superficie = classifica.locator('article');
+        await superficie.scrollIntoViewIfNeeded();
+        const box = await superficie.boundingBox();
+        const x = Math.round(box.x + box.width / 2);
+        const y = Math.round(box.y + 20);
+        const touch = await pagina.context().newCDPSession(pagina);
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (const passo of [25, 50, 75]) {
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - passo, y }] });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        assert.match(await classifica.innerText(), /novembre 2026.*Libro ceduto a novembre.*25 %/s);
+        assert.match(await tempi.locator('.periodo-grafico').innerText(), /dicembre 2026/);
+        await pagina.locator('#periodo-tipo').selectOption('anno');
+        assert.match(await classifica.locator('.periodo-grafico').innerText(), /novembre 2026/);
+        assert.match(await tempi.locator('.periodo-grafico').innerText(), /2026/);
+        await classifica.getByRole('button', { name: 'Apri scheda: Libro ceduto a novembre' }).click();
+        assert(await pagina.locator('#scheda-copia').isVisible());
+        await pagina.locator('#scheda-copia').getByRole('button', { name: 'Indietro', exact: true }).click();
+        await pagina.locator('#periodo-tipo').selectOption('mese');
+        await pagina.getByRole('button', { name: 'Magazzino', exact: true }).click();
+
+        await grafico('Capitale immobilizzato').locator('[data-fascia="0-7"]').press('Enter');
         assert(await filtro.isVisible());
         assert(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow filtro a 320px');
         assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro costoso', 'Libro economico', 'Libro senza costo']);
-        await filtro.locator('[data-campo="fascia"]').selectOption('365+');
+        await filtro.locator('[data-campo="fascia"]').selectOption('361+');
         assert.match((await titoli()).join(''), /senza data effettiva/);
 
         await cruscotto();
         assert(await magazzino.isVisible());
         assert.equal(await pagina.locator('#periodo-tipo').inputValue(), 'mese');
-        await grafico('Anzianità delle copie in vendita').locator('[data-fascia="365+"]').click();
+        await grafico('Anzianità delle copie in vendita').locator('[data-fascia="361+"]').click();
         assert.equal(await filtro.locator('[data-campo="tipo"]').inputValue(), 'anzianita');
         assert.equal(await ricerca.inputValue(), 'Libro');
         await filtro.locator('[data-campo="tipo"]').selectOption('vendita');
@@ -113,6 +140,7 @@ async function verificaMagazzino() {
         assert.deepEqual((await titoli()).map(titolo => titolo.trim()), ['Libro ceduto']);
 
         await cruscotto();
+        await analisi.click();
         const breve = tempi.locator('[data-fascia="0-7"]');
         assert.equal(await breve.locator('strong').textContent(), '1');
         await breve.click();
@@ -129,7 +157,7 @@ async function verificaMagazzino() {
         assert.deepEqual(await pagina.evaluate(() => window.scritture), []);
         assert.deepEqual(richiesteEsterne, []);
         assert.deepEqual(errori, []);
-        console.log('PASS Magazzino Chromium: indicatori, confronti, grafici, filtri, ordinamento, navigazione e viewport 1280/390/320 px. Una lettura simulata, zero scritture.');
+        console.log('PASS Magazzino e Analisi Chromium: indicatori, tempi di vendita, classifica ROI mensile, swipe, filtri, schede e viewport 1280/390/320 px. Una lettura simulata, zero scritture.');
     } finally {
         await browser.close();
     }
