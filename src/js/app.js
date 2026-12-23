@@ -38,8 +38,10 @@ async function aggiornaCopia(id, dati, originale) {
     if (prova) return prepara(originale);
     const riferimento = doc(db, "libri", id);
     if (dati.stato !== undefined && firestore.runTransaction) {
+        const corrente = sessione;
         return firestore.runTransaction(db, async transazione => {
             const copia = await transazione.get(riferimento);
+            if (!sessioneValida(corrente)) throw new Error("La sessione non è più attiva.");
             if (!copia.exists() || (copia.data().stato || 'collezione') !== (originale.stato || 'collezione')) {
                 throw new Error("Lo stato della copia è cambiato. Riapri la scheda prima di salvare.");
             }
@@ -736,6 +738,89 @@ window.chiudiScheda = function() {
 function chiudiFinestreCopia() {
     document.querySelectorAll('#scheda-copia, #modifica-copia').forEach(finestra => finestra.remove());
 }
+function apriAzioneVendita(scheda, libro, nuovoStato, corrente) {
+    if (solaLettura || !sessioneValida(corrente) || !scheda.isConnected) return;
+    if (libri.find(copia => copia.id === libro.id)?.stato !== 'vendita') {
+        mostraScheda(libro.id);
+        return;
+    }
+    const cessione = nuovoStato === 'ceduto';
+    const oggi = oggiRoma();
+    const dialogo = document.createElement('dialog');
+    dialogo.className = 'azione-vendita';
+    dialogo.setAttribute('aria-labelledby', 'titolo-azione-vendita');
+    dialogo.innerHTML = `
+        <form>
+            <h3 id="titolo-azione-vendita">${cessione ? 'Registra cessione' : 'Segnala come perso'}</h3>
+            <p>${escapeHTML(libro.titolo || 'Senza titolo')}</p>
+            ${cessione ? `
+                <label>Prezzo di cessione (€)
+                    <input name="prezzo" type="number" min="0" step="0.01"
+                        value="${importo(libro.prezzoCessione) ?? ''}">
+                </label>
+                <label>Data di cessione
+                    <input name="data" type="date" value="${oggi}" max="${oggi}" required>
+                </label>
+                <label>Canale di vendita
+                    <input name="canale" value="${escapeHTML(libro.canaleCessione || '')}">
+                </label>
+            ` : '<p>La copia sarà visibile nel filtro Perse e danneggiate.</p>'}
+            <p class="errore-azione-vendita" role="alert" hidden></p>
+            <div class="controlli-azione-vendita">
+                <button type="button" class="scheda-chiudi-btn">Annulla</button>
+                <button type="submit" class="scheda-modifica">${cessione ? 'Conferma cessione' : 'Conferma smarrimento'}</button>
+            </div>
+        </form>`;
+
+    const form = dialogo.querySelector('form');
+    const conferma = form.querySelector('[type="submit"]');
+    const annulla = form.querySelector('[type="button"]');
+    const errore = form.querySelector('[role="alert"]');
+    annulla.addEventListener('click', () => dialogo.close());
+    dialogo.addEventListener('cancel', evento => {
+        if (conferma.disabled) evento.preventDefault();
+    });
+    dialogo.addEventListener('close', () => dialogo.remove(), { once: true });
+    form.addEventListener('submit', async evento => {
+        evento.preventDefault();
+        if (conferma.disabled || !sessioneValida(corrente)) return;
+        const dati = { stato: nuovoStato };
+        if (cessione) {
+            const campi = new FormData(form);
+            dati.prezzoCessione = campi.get('prezzo');
+            dati.dataCessione = campi.get('data');
+            dati.canaleCessione = campi.get('canale').trim();
+        }
+        conferma.disabled = true;
+        annulla.disabled = true;
+        errore.hidden = true;
+        try {
+            if (libri.find(copia => copia.id === libro.id)?.stato !== 'vendita') {
+                throw new Error('Lo stato della copia è cambiato.');
+            }
+            const modifiche = await aggiornaCopia(libro.id, dati, libro);
+            if (!sessioneValida(corrente)) return;
+            const indice = libri.findIndex(copia => copia.id === libro.id);
+            if (indice !== -1) libri[indice] = { ...libri[indice], ...modifiche };
+            const ancoraAperta = scheda.isConnected;
+            dialogo.close();
+            aggiornaStatistiche();
+            mostraLibri();
+            if (ancoraAperta) mostraScheda(libro.id);
+        } catch (causa) {
+            if (!sessioneValida(corrente)) return;
+            console.error('Errore nella modifica dello stato:', causa);
+            errore.textContent = 'Impossibile salvare. Verifica che la copia sia ancora in vendita e riprova.';
+            errore.hidden = false;
+        } finally {
+            conferma.disabled = false;
+            annulla.disabled = false;
+        }
+    });
+    scheda.append(dialogo);
+    dialogo.showModal();
+}
+
 window.mostraScheda = function(id, { focusCopertina = false } = {}) {
     const corrente = sessione;
     if (!sessioneValida(corrente)) return;
@@ -848,6 +933,12 @@ if (valoreStorico !== null) {
 
             </div>
 
+            ${!solaLettura && stato === 'vendita' ? `
+                <div class="azioni-copia-in-vendita">
+                    <button type="button" class="scheda-modifica" data-stato-vendita="ceduto">Cedi</button>
+                    <button type="button" class="scheda-chiudi-btn" data-stato-vendita="perso">Segnala come perso</button>
+                </div>
+            ` : ''}
 
             ${
                 altreCopie.length
@@ -1146,6 +1237,11 @@ if (valoreStorico !== null) {
     const modifica = scheda.querySelector('[data-azione="scheda-modifica"]');
     modifica.hidden = solaLettura;
     modifica.addEventListener("click", () => modificaLibro(libro.id));
+    if (!solaLettura && stato === 'vendita') {
+        scheda.querySelectorAll('[data-stato-vendita]').forEach(pulsante => {
+            pulsante.addEventListener('click', () => apriAzioneVendita(scheda, libro, pulsante.dataset.statoVendita, corrente));
+        });
+    }
     const intestazione = scheda.querySelector(".scheda-header");
 
     function mostraEditorCopertina(opzioni) {

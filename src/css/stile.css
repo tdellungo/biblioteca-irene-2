@@ -1050,3 +1050,26 @@ footer {
 }
 .apri-copie-in-vendita span::after { content: ' ›'; }
 .apri-copie-in-vendita:hover { background: #f0f7f8; }
+
+.azioni-copia-in-vendita,
+.controlli-azione-vendita {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.azioni-copia-in-vendita { margin-bottom: 16px; }
+.azioni-copia-in-vendita button,
+.controlli-azione-vendita button { min-height: 44px; }
+.azione-vendita {
+    width: min(26rem, calc(100% - 24px));
+    max-height: 90dvh;
+    box-sizing: border-box;
+    border: 1px solid #bcc6d0;
+    border-radius: 12px;
+}
+.azione-vendita::backdrop { background: rgb(0 0 0 / 55%); }
+.azione-vendita form, .azione-vendita label { display: grid; gap: 8px; }
+.azione-vendita h3, .azione-vendita p { margin: 0; overflow-wrap: anywhere; }
+.azione-vendita input { box-sizing: border-box; min-height: 44px; width: 100%; }
+.controlli-azione-vendita { justify-content: flex-end; margin-top: 8px; }
+.errore-azione-vendita { color: #962527; }
