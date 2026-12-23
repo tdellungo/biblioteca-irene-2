@@ -1,3 +1,4 @@
+import { graficoTemporale } from './grafico-temporale.mjs';
 import { movimenti, riepilogo, differenza, serie } from './motore-economico.mjs';
 import { fasce, fasceVendita, preparaMagazzino, selezionaCopieMagazzino, tipiMagazzino } from './motore-magazzino.mjs';
 import { etichettaPeriodo, navigazionePeriodo, periodoCruscotto, ripristinaFocusPeriodo, scorrimentoOrizzontale } from './periodo-grafico.mjs';
@@ -103,7 +104,6 @@ export function filtraMagazzino(tipo, fascia, periodo, oggi, { opportunita = fal
 }
 
 const tipoMovimento = k => k === 'acquisti' ? 'acquisto' : k === 'cassa' ? 'entrambi' : 'cessione';
-const dataItaliana = new Intl.DateTimeFormat('it-IT', { dateStyle: 'medium', timeZone: 'UTC' });
 
 function nodo(tag, testo) {
     const elemento = document.createElement(tag);
@@ -153,7 +153,7 @@ export function aggiornaEconomia() {
         titolo.id = 'titolo-riepilogo-ricavi';
         titolo.tabIndex = -1;
         const apri = pulsante();
-        apri.id = 'apri-tabella-ricavi';
+        apri.id = 'apri-grafico-ricavi';
         apri.className = 'apri-dettaglio-economia';
         const quantita = totali.numeroVendite;
         apri.append(nodo('strong', `Hai venduto ${numero(quantita)} ${quantita === 1 ? 'copia' : 'copie'}`));
@@ -164,7 +164,7 @@ export function aggiornaEconomia() {
             dato.append(nodo('b', valorePeriodo(totali, metrica)));
             dati.append(dato);
         }
-        apri.append(dati, nodo('small', 'Apri andamento e confronti'));
+        apri.append(dati, nodo('small', 'Apri il grafico e i confronti'));
         apri.addEventListener('click', () => document.dispatchEvent(new CustomEvent('irenus:dettaglio-economia', { detail: 'ricavi' })));
         card.append(titolo, apri);
         navigazionePeriodo(card, card, attuale, scarto, (passo, tastiera) => {
@@ -246,44 +246,21 @@ export function aggiornaEconomia() {
         if (metrica === 'roi') area.append(nodo('p', 'Il ROI è il rapporto tra margine e costo delle copie cedute. Serve un costo complessivo positivo.'));
         if (metrica === 'cassa') area.append(nodo('p', 'Il saldo di cassa è la differenza tra ricavi e acquisti registrati nel periodo.'));
 
-        const tabella = nodo('table');
-        tabella.append(nodo('caption', 'Valori cumulati dall’inizio di ciascun periodo'));
-        const testa = tabella.createTHead().insertRow();
-        for (const nome of ['Fino al', 'Totale', 'Confronto fino al', 'Totale precedente']) {
-            const colonna = nodo('th', nome);
-            colonna.scope = 'col';
-            testa.append(colonna);
-        }
-        const attuali = serie(eventi, attuale, opzioni);
-        const precedenti = serie(eventi, precedente, opzioni);
-        const corpo = tabella.createTBody();
-        for (let i = 0; i < Math.max(attuali.length, precedenti.length); i++) {
-            const riga = corpo.insertRow();
-            aggiungiValore(riga, attuale, attuali[i]);
-            aggiungiValore(riga, precedente, precedenti[i]);
-        }
-        const contenitore = nodo('div');
-        contenitore.className = 'tabella-economia';
-        contenitore.append(tabella);
-        area.append(contenitore);
-
-        function aggiungiValore(riga, periodo, fineFascia) {
-            const data = riga.insertCell();
-            const valore = riga.insertCell();
-            if (!fineFascia) {
-                data.textContent = '—';
-                valore.textContent = '—';
-                return;
-            }
-            const { fine } = fineFascia;
-            const dataFormattata = dataItaliana.format(new Date(fine));
-            data.textContent = dataFormattata;
-            const cumulato = riepilogo(eventi, { inizio: periodo.inizio, fine }, opzioni);
-            const collegamento = pulsante(valorePeriodo(cumulato, metrica));
-            collegamento.setAttribute('aria-label', `${collegamento.textContent}. Apri il catalogo fino al ${dataFormattata}`);
-            collegamento.addEventListener('click', () => seleziona(periodo.inizio, fine, tipoMovimento(metrica)));
-            valore.append(collegamento);
-        }
+        const gruppi = [
+            { nome: etichettaPeriodo(attuale), periodo: attuale },
+            { nome: etichettaPeriodo(precedente), periodo: precedente }
+        ].map(({ nome, periodo }) => ({
+            nome, chiave: metrica,
+            righe: serie(eventi, periodo, opzioni).map(({ inizio, fine }) => {
+                const cumulato = riepilogo(eventi, { inizio: periodo.inizio, fine }, opzioni);
+                return { inizio, fine, valore: cumulato[metrica], filtroDa: periodo.inizio,
+                    parziale: cumulato[metrica] !== null && cumulato.mancanti[metrica] > 0 };
+            })
+        }));
+        area.append(graficoTemporale(`${nomi[metrica]} · andamento cumulato`, gruppi, metrica, {
+            formato,
+            seleziona: (dal, al, chiave) => seleziona(dal, al, tipoMovimento(chiave))
+        }));
     }
 }
 

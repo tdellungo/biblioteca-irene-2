@@ -100,7 +100,7 @@ async function verificaOpportunita() {
         assert.match(await copia(prezzi).innerText(), /Vendite comparabili.*20,00.*22,00/);
 
         const touch = await pagina.context().newCDPSession(pagina);
-        async function swipe(riquadro, dx) {
+        async function swipe(riquadro, dx, conMovimento = true) {
             const bersaglio = copia(riquadro).locator('.libro-miniatura');
             await bersaglio.scrollIntoViewIfNeeded();
             const box = await bersaglio.boundingBox();
@@ -110,6 +110,9 @@ async function verificaOpportunita() {
             for (const passo of [.35, .7, 1]) {
                 await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * passo, y }] });
             }
+            const spostamento = await copia(riquadro).evaluate(el => el.style.transform);
+            if (conMovimento) assert.match(spostamento, dx < 0 ? /^translateX\(-/ : /^translateX\([1-9]/);
+            else assert.equal(spostamento, '');
             await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         }
 
@@ -125,7 +128,9 @@ async function verificaOpportunita() {
         assert.match(await copia(prezzi).innerText(), /Valore base non disponibile/);
         assert.doesNotMatch(await copia(prezzi).innerText(), /Prezzo suggerito/);
         await prezzi.getByRole('button', { name: 'Precedente' }).click();
-        await prezzi.getByRole('button', { name: 'Precedente' }).click();
+        await pagina.emulateMedia({ reducedMotion: 'reduce' });
+        await swipe(prezzi, 60, false);
+        await pagina.emulateMedia({ reducedMotion: 'no-preference' });
 
         await prezzi.getByRole('button', { name: /Apri scheda: Libro antico/ }).click();
         assert.match(await pagina.locator('#scheda-copia').innerText(), /Prezzo suggerito.*22[.,]00/s);

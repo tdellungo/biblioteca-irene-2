@@ -50,29 +50,66 @@ function mostraCopie(contenitore, copie, descrivi, vuoto) {
     riquadro.className = 'copie-opportunita';
     const stato = nodo('p');
     stato.setAttribute('role', 'status');
+    const finestra = nodo('div');
+    finestra.className = 'finestra-copie-opportunita';
     const scheda = nodo('div');
     scheda.className = 'copia-opportunita';
+    finestra.append(scheda);
     const controlli = nodo('div');
     controlli.className = 'pagine-opportunita';
     const precedente = pulsante('Precedente', () => cambia(-1, true));
     const successiva = pulsante('Successiva', () => cambia(1, true));
     controlli.append(precedente, successiva);
     contenitore.append(riquadro);
-    riquadro.append(stato, scheda);
+    riquadro.append(stato, finestra);
     if (copie.length > 1) {
         riquadro.append(controlli);
-        scorrimentoOrizzontale(riquadro, direzione => cambia(-direzione, false));
+        scorrimentoOrizzontale(riquadro, direzione => cambia(-direzione, false), {
+            durante: trascina, annulla: azzeraSpostamento
+        });
     }
 
     const selezionata = copie.findIndex(copia => copia.id === contenitore.dataset.copia);
     let indice = selezionata >= 0 ? selezionata : Math.min(Number(contenitore.dataset.indice ?? 0), copie.length - 1);
+    const movimentoRidotto = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let animazione;
+    let spostamento = 0;
     mostra();
+
+    function trascina(x) {
+        if (movimentoRidotto.matches) return;
+        animazione?.cancel();
+        const oltreEstremo = (x > 0 && indice === 0) || (x < 0 && indice === copie.length - 1);
+        const limite = finestra.clientWidth * 0.9;
+        spostamento = Math.max(-limite, Math.min(limite, oltreEstremo ? x * 0.2 : x));
+        scheda.style.transform = `translateX(${spostamento}px)`;
+    }
+
+    function animaEntrata(da, durata) {
+        animazione?.cancel();
+        scheda.style.removeProperty('transform');
+        spostamento = 0;
+        if (!movimentoRidotto.matches && da) {
+            animazione = scheda.animate(
+                [{ transform: `translateX(${da}px)` }, { transform: 'translateX(0)' }],
+                { duration: durata, easing: 'ease-out' }
+            );
+        }
+    }
+
+    function azzeraSpostamento() {
+        animaEntrata(spostamento, 150);
+    }
 
     function cambia(passo, daPulsante) {
         const prossimo = indice + passo;
-        if (prossimo < 0 || prossimo >= copie.length) return;
+        if (prossimo < 0 || prossimo >= copie.length) {
+            azzeraSpostamento();
+            return;
+        }
         indice = prossimo;
         mostra();
+        animaEntrata(passo * finestra.clientWidth * 0.8, 220);
         if (!daPulsante) return;
         if (contenitore.id === 'priorita-opportunita') {
             scheda.querySelector('button').focus({ preventScroll: true });

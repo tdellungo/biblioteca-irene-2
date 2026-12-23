@@ -55,7 +55,7 @@ export function navigazionePeriodo(card, superficie, periodo, scarto, cambia, { 
     });
 }
 
-export function scorrimentoOrizzontale(superficie, scorri) {
+export function scorrimentoOrizzontale(superficie, scorri, { durante, annulla } = {}) {
     superficie.classList.add('scorrimento-periodo');
     let inizio;
     let completato = false;
@@ -72,13 +72,30 @@ export function scorrimentoOrizzontale(superficie, scorri) {
             evento.target.setPointerCapture(evento.pointerId);
         }
     });
-    superficie.addEventListener('pointercancel', () => { inizio = null; });
+    if (durante) {
+        superficie.addEventListener('pointermove', evento => {
+            if (inizio?.id !== evento.pointerId) return;
+            const x = evento.clientX - inizio.x;
+            const y = evento.clientY - inizio.y;
+            durante(Math.abs(x) > 8 && Math.abs(x) > Math.abs(y) * 1.4 ? x : 0);
+        });
+    }
+    superficie.addEventListener('pointercancel', evento => {
+        if (inizio?.id !== evento.pointerId) return;
+        inizio = null;
+        annulla?.();
+    });
     superficie.addEventListener('pointerup', evento => {
         if (inizio?.id !== evento.pointerId) return;
         const x = evento.clientX - inizio.x;
         const y = evento.clientY - inizio.y;
         inizio = null;
-        if (Math.abs(x) < 45 || Math.abs(x) <= Math.abs(y) * 1.4) return;
+        const orizzontale = Math.abs(x) > Math.abs(y) * 1.4;
+        if (!orizzontale || Math.abs(x) < 45) {
+            completato = Boolean(durante && orizzontale && Math.abs(x) > 8);
+            annulla?.();
+            return;
+        }
         completato = true;
         scorri(Math.sign(x));
     });

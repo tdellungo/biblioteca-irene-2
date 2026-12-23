@@ -110,9 +110,13 @@ export const signOut = async auth => {
         ]));
         await pagina.getByRole('button',{name: /^Titoli/}).click();
         assert.deepEqual(await dettaglio.locator('li').allTextContents(), [
-            'Zeta · 2 copie possedute', 'Alfa · 1 copia posseduta',
-            'Partenza · 1 copia posseduta', 'Storica · 0 copie possedute'
+            'Zeta · 2 copie possedute, di cui 1 in vendita · 1 ceduta',
+            'Alfa · 1 copia posseduta, di cui 0 in vendita · 0 cedute',
+            'Partenza · 1 copia posseduta, di cui 1 in vendita · 0 cedute',
+            'Storica · 0 copie possedute, di cui 0 in vendita · 1 ceduta'
         ]);
+        await dettaglio.getByLabel('Ordina per').selectOption('cedute');
+        assert.deepEqual(await dettaglio.locator('li strong').allTextContents(), ['Storica', 'Zeta', 'Alfa', 'Partenza']);
         await chiudi.click();
         await pagina.getByRole('button',{name: /^Investito/}).click();
         assert.deepEqual((await dettaglio.locator('li button').allTextContents()).map(riga => riga.replace(/\s/g, ' ')), [
@@ -121,7 +125,7 @@ export const signOut = async auth => {
         await chiudi.click();
         await pagina.evaluate(() => pubblica([
             { id: 'm', titolo: 'Marea', stato: 'ceduto', dataCessione: '2026-03-02', prezzoCessione: '3,50' },
-            { id: 'a', titolo: 'Alba', stato: 'ceduto', dataCessione: '2026-04-04', prezzoCessione: 0 },
+            { id: 'a', titolo: 'Alba', stato: 'ceduto', dataCessione: '2026-04-04', prezzoCessione: 0, copertinaRigida: 'Rigida' },
             { id: 'z', titolo: 'Zeta', stato: 'ceduto', dataCessione: { seconds: 1767225600 }, prezzoCessione: 12 },
             { id: 's', titolo: 'Senza dati', stato: 'ceduto', creato: '2026-08-01' },
             { id: 'v', titolo: 'In vendita', stato: 'vendita' }
@@ -131,6 +135,8 @@ export const signOut = async auth => {
         });
         assert.equal(await anteprima('Alba').locator('.tag.ceduto').innerText(), 'Ceduto · 04/04/2026');
         assert.equal(await anteprima('Alba').locator('time').getAttribute('datetime'), '2026-04-04');
+        assert.equal(await anteprima('Alba').locator('.tipo-copertina').innerText(), 'Copertina: Rigida');
+        assert.equal(await anteprima('Senza dati').locator('.tipo-copertina').count(), 0);
         assert.equal(await anteprima('Senza dati').locator('.tag.ceduto').innerText(), 'Ceduto');
         await pagina.setViewportSize({ width: 320, height: 720 });
         await pagina.locator('.stats').getByRole('button', { name: /^Ceduti/ }).click();

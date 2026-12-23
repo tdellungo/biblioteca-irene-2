@@ -511,6 +511,10 @@ document.querySelectorAll('[data-riepilogo]').forEach(pulsante => pulsante.addEv
     const righe = document.getElementById('righe-riepilogo');
     const id = pulsante.querySelector('strong').id;
     const mostraCeduti = id === 'stat-sold';
+    const mostraTitoli = id === 'stat-titoli';
+    const ordineTitoli = document.getElementById('ordine-titoli-riepilogo');
+    document.getElementById('controlli-titoli-riepilogo').hidden = !mostraTitoli;
+    ordineTitoli.onchange = null;
     righe.hidden = mostraCeduti;
     document.getElementById('ceduti-riepilogo').hidden = !mostraCeduti;
     dialogo.scrollTop = 0;
@@ -535,10 +539,15 @@ document.querySelectorAll('[data-riepilogo]').forEach(pulsante => pulsante.addEv
     righe.replaceChildren();
     for (const libro of selezionate) {
         const titolo = libro.titolo || 'Senza titolo';
-        if (id === 'stat-titoli') {
+        if (mostraTitoli) {
             const chiave = chiaveTitolo(libro);
-            const gruppo = titoli.get(chiave) ?? { titolo, possedute: 0 };
-            if (libro.stato !== 'ceduto') gruppo.possedute++;
+            const gruppo = titoli.get(chiave) ?? { titolo, possedute: 0, inVendita: 0, cedute: 0 };
+            if (libro.stato === 'ceduto') {
+                gruppo.cedute++;
+            } else {
+                gruppo.possedute++;
+                if (libro.stato === 'vendita') gruppo.inVendita++;
+            }
             titoli.set(chiave, gruppo);
             continue;
         }
@@ -547,12 +556,25 @@ document.querySelectorAll('[data-riepilogo]').forEach(pulsante => pulsante.addEv
         riga.append(pulsanteSchedaRiepilogo(dialogo, libro.id, testo));
         righe.append(riga);
     }
-    const titoliOrdinati = [...titoli.values()].sort((a, b) =>
-        b.possedute - a.possedute || ordineTitoliRiepilogo.compare(a.titolo, b.titolo));
-    for (const { titolo, possedute } of titoliOrdinati) {
-        const riga = document.createElement('li');
-        riga.textContent = `${titolo} · ${possedute} ${possedute === 1 ? 'copia posseduta' : 'copie possedute'}`;
-        righe.append(riga);
+    if (mostraTitoli && titoli.size) {
+        ordineTitoli.value = 'possedute';
+        ordineTitoli.onchange = mostraTitoliOrdinati;
+        mostraTitoliOrdinati();
+    }
+    ordineTitoli.disabled = mostraTitoli && !titoli.size;
+
+    function mostraTitoliOrdinati() {
+        const criterio = ordineTitoli.value;
+        const ordinati = [...titoli.values()].sort((a, b) =>
+            b[criterio] - a[criterio] || ordineTitoliRiepilogo.compare(a.titolo, b.titolo));
+        righe.replaceChildren(...ordinati.map(({ titolo, possedute, inVendita, cedute }) => {
+            const riga = document.createElement('li');
+            const nome = document.createElement('strong');
+            nome.textContent = titolo;
+            const numeroCopie = possedute === 1 ? 'copia posseduta' : 'copie possedute';
+            riga.append(nome, ` · ${possedute} ${numeroCopie}, di cui ${inVendita} in vendita · ${cedute} ${cedute === 1 ? 'ceduta' : 'cedute'}`);
+            return riga;
+        }));
     }
     if (!righe.childElementCount) {
         const riga = document.createElement('li');
@@ -640,6 +662,7 @@ function mostraLibri() {
         if (copiaFuoriCatalogo(libro)) etichettaStato = `<span class="tag">${statoCopia(libro)}</span>`;
 
 
+        const tipoCopertina = String(libro.copertinaRigida ?? '').trim();
         const scheda = document.createElement("article");
         scheda.className = "libro";
         scheda.innerHTML = `
@@ -661,7 +684,7 @@ function mostraLibri() {
                     </p>
 
                     <p>
-                        ISBN: ${escapeHTML(libro.isbn || "—")}
+                        ISBN: ${escapeHTML(libro.isbn || "—")} ${tipoCopertina ? `· <span class="tipo-copertina">Copertina: ${escapeHTML(tipoCopertina)}</span>` : ""}
                     </p>
 
                     <div class="tags">

@@ -85,8 +85,8 @@ async function verificaMagazzino() {
         assert.match(await indicatori.innerText(), /50,00/);
         assert.match(await indicatori.innerText(), /12,00/);
         assert.equal(await indicatori.locator('article').count(), 4);
-        const giacenze = grafico('Confronto delle giacenze e andamento del capitale');
-        assert.match(await giacenze.innerText(), /2026-12-07: 4 copie.*2026-11-07: consistenza e capitale immobilizzato non determinabili/s);
+        assert.equal(await grafico('Confronto delle giacenze e andamento del capitale').count(), 0);
+        assert.equal(await pagina.locator('#periodo-tipo').isVisible(), false);
         const analisi = pagina.getByRole('button', { name: 'Analisi', exact: true });
         await analisi.click();
         const tempi = pagina.locator('#tempi-vendita-analisi');

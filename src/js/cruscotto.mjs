@@ -24,10 +24,9 @@ function mostraDestinazione(destinazione) {
     mostraSelezione(viste, [...viste].find(pulsante => pulsante.dataset.vista === corrente.vista));
     mostraSelezione(sezioni, [...sezioni].find(pulsante => pulsante.dataset.pannello === corrente.pannello));
     document.body.classList.toggle('vista-cruscotto-attiva', corrente.vista === 'cruscotto');
-    controlli.hidden = corrente.pannello === 'opportunita' || corrente.dettaglio === 'vendite';
+    controlli.hidden = !['economia', 'analisi'].includes(corrente.pannello) || corrente.dettaglio === 'vendite';
     if (!controlli.hidden) {
-        const primaDelPeriodo = corrente.pannello === 'magazzino' ? 'indicatori-magazzino' : `titolo-${corrente.pannello}`;
-        const elemento = document.getElementById(primaDelPeriodo);
+        const elemento = document.getElementById(`titolo-${corrente.pannello}`);
         if (elemento.nextElementSibling !== controlli) elemento.after(controlli);
     }
     mostraDettaglioEconomia(corrente.dettaglio ?? null);
@@ -54,7 +53,7 @@ indietro.addEventListener('click', () => {
     const dettaglioChiuso = corrente.dettaglio;
     mostraDestinazione(precedenti.pop());
     if (corrente.vista === 'cruscotto' && corrente.pannello === 'economia') {
-        const destinazione = corrente.dettaglio === 'vendite' ? 'apri-tabella-ricavi'
+        const destinazione = corrente.dettaglio === 'vendite' ? 'apri-grafico-ricavi'
             : corrente.dettaglio ? 'titolo-dettaglio-economia' : `${dettaglioChiuso}-periodo`;
         const elemento = document.getElementById(destinazione);
         if (elemento) {

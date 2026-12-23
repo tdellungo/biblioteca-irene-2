@@ -789,6 +789,7 @@ footer {
 }
 .anello-magazzino::after { content: ''; width: 56%; aspect-ratio: 1; background: #fff; border-radius: 50%; }
 
+.finestra-copie-opportunita { overflow: hidden; }
 .copia-opportunita {
     display: grid;
     grid-template-columns: minmax(54px, 30%) minmax(0, 1fr);
@@ -800,6 +801,7 @@ footer {
 }
 .copia-opportunita .libro-miniatura { height: auto; aspect-ratio: 3 / 4; }
 .copia-opportunita span { display: block; }
+.copia-opportunita .scheda-opportunita:focus-visible { outline-offset: -2px; }
 .copia-opportunita p { margin: 4px 0 0; }
 .copie-opportunita > [role="status"] { scroll-margin-block-start: 12px; }
 .scheda-opportunita {
@@ -958,6 +960,8 @@ footer {
     background: white;
 }
 .testata-riepilogo h2 { margin: 0; }
+#controlli-titoli-riepilogo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px 0; }
+#ordine-titoli-riepilogo { min-height: 44px; max-width: 100%; padding: 5px 8px; font: inherit; }
 #righe-riepilogo { padding: 0 16px 0 36px; }
 #ceduti-riepilogo { padding: 8px; }
 #ceduti-riepilogo table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -1006,18 +1010,12 @@ footer {
 .apri-dettaglio-economia small { color: #46535f; }
 .indicatore-economia .periodo-grafico { margin-bottom: 0; border-bottom: 0; }
 #titolo-dettaglio-economia { scroll-margin-block: 12px; }
-.tabella-economia table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.tabella-economia caption { text-align: left; padding-block: 12px; font-weight: 600; }
-.tabella-economia th, .tabella-economia td { padding: 6px; border-bottom: 1px solid #e0e7eb; overflow-wrap: anywhere; }
-.tabella-economia th { background: #f0f5f6; text-align: left; }
-.tabella-economia button { min-height: 44px; padding: 5px; background: #fff; color: #155e63; border: 0; text-align: left; font: inherit; overflow-wrap: anywhere; cursor: pointer; }
 @media (max-width: 700px) {
     #indicatori-economia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .indicatore-economia .periodo-grafico { grid-template-columns: 28px minmax(0, 1fr) 28px; gap: 1px; font-size: .75rem; }
-    .tabella-economia { font-size: .85rem; }
 }
 
-#classifica-roi-storica, #classifica-prezzi-storica { margin-top: 16px; }
+#rotazione-analisi, #classifica-roi-storica, #classifica-prezzi-storica { margin-top: 16px; }
 .classifica-roi { padding-inline-start: 1.5rem; }
 .classifica-roi li { padding: .5rem 0; border-top: 1px solid #e0e7eb; }
 .classifica-roi li > div { display: grid; gap: .25rem; }

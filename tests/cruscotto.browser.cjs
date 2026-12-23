@@ -42,7 +42,9 @@ for(const larghezza of [1280,390,320]) {
   await p.getByRole('button',{name:nome,exact:true}).click();
   assert.equal(await p.locator('#pannello-'+id).isVisible(),true);
   assert.equal(await p.locator('.cruscotto-pannello:visible').count(),1);
-  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:8,analisi:4}[id]);
+  assert.equal(await p.getByRole('heading', { name: 'Indice di rotazione', exact: true }).isVisible(), id==='analisi');
+  assert.equal(await p.locator('#periodo-tipo').isVisible(), ['economia','analisi'].includes(id));
+  assert.equal(await p.locator('.cruscotto-card:visible').count(),{opportunita:3,economia:5,magazzino:6,analisi:5}[id]);
  }
  assert.equal(await p.locator('#periodo-tipo').isVisible(),false);
  await p.getByRole('button',{name:'Economia',exact:true}).click();
@@ -62,7 +64,7 @@ await p.locator('#apri-ricavi').click();
 assert.equal(await p.locator('#pannello-economia').isVisible(), true);
 assert.equal(await p.locator('#periodo-tipo').isVisible(), false);
 assert.equal(await p.locator('#titolo-riepilogo-ricavi').evaluate(el => el === document.activeElement), true);
-await p.locator('#apri-tabella-ricavi').click();
+await p.locator('#apri-grafico-ricavi').click();
 assert.equal(await p.locator('#titolo-dettaglio-economia').evaluate(el => el === document.activeElement), true);
 await p.locator('#btn-indietro').click();
 assert.equal(await p.locator('#riepilogo-ricavi').isVisible(), true);

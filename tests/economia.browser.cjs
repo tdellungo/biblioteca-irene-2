@@ -50,10 +50,12 @@ const riepilogo = p.locator('#riepilogo-ricavi');
 await p.locator('#apri-ricavi').click();
 assert.match(await riepilogo.innerText(), /febbraio 2026.*Hai venduto 3 copie.*45 €.*50 %/s);
 await p.setViewportSize({ width: 390, height: 850 });
-await gesto(riepilogo.locator('#apri-tabella-ricavi'), -75);
+await gesto(riepilogo.locator('#apri-grafico-ricavi'), -75);
 assert.match(await riepilogo.innerText(), /gennaio 2026.*Hai venduto 0 copie.*0 €.*Non calcolabile/s);
-await riepilogo.locator('#apri-tabella-ricavi').click();
-assert.equal(await p.locator('#andamento-economia tbody tr').count(), 31);
+await riepilogo.locator('#apri-grafico-ricavi').click();
+assert.equal(await p.locator('#andamento-economia svg').count(), 1);
+assert.equal(await p.locator('#andamento-economia table').count(), 0);
+assert.equal(await p.locator('#andamento-economia input[type="range"]').getAttribute('max'), '30');
 await p.locator('#btn-indietro').click();
 assert.match(await riepilogo.innerText(), /gennaio 2026/);
 await p.locator('#btn-indietro').click();
@@ -62,7 +64,13 @@ await p.getByRole('button',{name:'Cruscotto',exact:true}).click();
 const card = k => p.locator(`[data-indicatore="${k}"]`);
 const valore = k => card(k).locator('strong').innerText();
 const apri = k => card(k).locator('.apri-dettaglio-economia').click();
-const righe = p.locator('#andamento-economia tbody tr');
+const grafico = p.locator('#andamento-economia .grafico-economico');
+const cursore = grafico.getByRole('slider');
+const punti = grafico.locator('.dettagli-temporali button');
+async function punto(indice) {
+ await cursore.fill(String(indice));
+ return punti.first().innerText();
+}
 const indietro = p.locator('#btn-indietro');
 const letture = await p.evaluate(() => letture);
 assert.equal(await p.locator('#indicatori-economia article:visible').count(), 5);
@@ -75,10 +83,13 @@ assert.equal(await card('acquisti').locator('small').innerText(), '2 copie acqui
 await apri('ricavi');
 assert.equal(await p.locator('#titolo-dettaglio-economia').innerText(), 'Ricavi');
 assert.equal(await p.locator('#riepilogo-economia').isVisible(), false);
-assert.equal(await righe.count(), 15);
-assert.deepEqual(await Promise.all([9, 10, 11, 12, 14].map(i => righe.nth(i).locator('td').nth(1).innerText())),
- ['30 €','35 €','35 €','45 €','45 €']);
-await righe.nth(10).locator('button').first().click();
+assert.equal(await grafico.locator('svg path').count(), 2);
+assert.equal(await cursore.getAttribute('max'), '14');
+for (const [indice, importo] of [[9, '30'], [10, '35'], [11, '35'], [12, '45'], [14, '45']]) {
+ assert.match(await punto(indice), new RegExp(` · ${importo} €$`));
+}
+await punto(10);
+await punti.first().click();
 assert.equal(await p.locator('.libro').count(), 2);
 assert.equal(await p.locator('[data-campo="inizio"]').inputValue(), '2026-02-01');
 assert.equal(await p.locator('[data-campo="fine"]').inputValue(), '2026-02-11');
@@ -101,7 +112,7 @@ assert.match(await card('acquisti').innerText(), /febbraio 2026/);
 assert.equal(await p.locator('#dettaglio-economia').isVisible(), false);
 assert.equal(await card('ricavi').locator('small').innerText(), '0 copie vendute');
 await apri('ricavi');
-assert.equal(await righe.count(), 31);
+assert.equal(await cursore.getAttribute('max'), '30');
 assert.match(await p.locator('#andamento-economia').innerText(), /gennaio 2026/);
 assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await indietro.click();
@@ -111,20 +122,23 @@ assert.match(await card('ricavi').innerText(), /febbraio 2026/);
 await p.locator('#periodo-tipo').selectOption('anno');
 assert.equal(await valore('acquisti'), '30 €');
 await apri('acquisti');
-assert.equal(await righe.count(), 2);
-assert.equal(await righe.first().locator('td').nth(1).innerText(), '10 €');
-assert.equal(await righe.last().locator('td').nth(1).innerText(), '30 €');
+assert.equal(await cursore.getAttribute('max'), '1');
+assert.match(await punto(0), / · 10 €$/);
+assert.match(await punto(1), / · 30 €$/);
 await indietro.click();
 await card('acquisti').getByRole('button',{name:'Periodo precedente per Acquisti'}).click();
 assert.match(await card('acquisti').innerText(), /2025/);
 assert.match(await card('ricavi').innerText(), /2026/);
 await p.locator('#periodo-tipo').selectOption('mese');
 await apri('cassa');
-assert.equal(await righe.nth(8).locator('td').nth(1).innerText(), '-20 €');
-assert.equal(await righe.last().locator('td').nth(1).innerText(), '25 €');
+assert.match(await punto(8), / · -20 €$/);
+assert.match(await punto(14), / · 25 €$/);
 await indietro.click();
 await apri('roi');
-assert.equal(await righe.last().locator('td').nth(1).innerText(), '50 %');
+assert.match(await punto(14), / · 50 %$/);
+await indietro.click();
+await apri('margine');
+assert.match(await punto(14), / · 15 €$/);
 await indietro.click();
 
 await p.evaluate(() => document.dispatchEvent(new CustomEvent('irenus:catalogo',{detail:[
@@ -140,6 +154,6 @@ assert.match(await p.locator('#andamento-economia').innerText(),/Differenza: non
 assert.equal(await p.evaluate(() => scritture.length), 0);
 assert.equal(await p.evaluate(() => letture), letture);
 assert.deepEqual(errors,[]);
-console.log('PASS Economia Chromium: cinque riquadri, quantità, swipe, periodi indipendenti, cumulati, confronti, filtri, ritorno e dati parziali.');
+console.log('PASS Economia Chromium: cinque riquadri, quantità, swipe, periodi indipendenti, grafici cumulati, confronti, filtri, ritorno e dati parziali.');
 }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

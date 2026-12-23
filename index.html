@@ -81,6 +81,12 @@
                 <h2 id="titolo-riepilogo"></h2>
                 <form method="dialog"><button type="submit" class="chiudi-riepilogo">Chiudi</button></form>
             </div>
+            <label id="controlli-titoli-riepilogo" hidden>Ordina per
+                <select id="ordine-titoli-riepilogo">
+                    <option value="possedute">Copie possedute</option>
+                    <option value="cedute">Copie cedute</option>
+                </select>
+            </label>
             <ul id="righe-riepilogo"></ul>
             <div id="ceduti-riepilogo" hidden></div>
         </dialog>
@@ -210,6 +216,11 @@
                     <div id="tempi-vendita-analisi"></div>
                     <div id="classifica-roi-analisi"></div>
                 </div>
+                <article id="rotazione-analisi" class="cruscotto-card" aria-labelledby="titolo-rotazione-analisi">
+                    <h4 id="titolo-rotazione-analisi">Indice di rotazione</h4>
+                    <strong>Non determinabile</strong>
+                    <p>Manca uno storico dello stato di vendita sufficiente per calcolare il capitale medio immobilizzato.</p>
+                </article>
                 <div id="classifica-roi-storica"></div>
                 <div id="classifica-prezzi-storica"></div>
             </section>

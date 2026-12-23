@@ -95,19 +95,6 @@ function grafico(tipo, righe, periodo, oggi) {
     return articolo;
 }
 
-function confrontoGiacenze(periodi, righe, oggi) {
-    const articolo = card('Confronto delle giacenze e andamento del capitale');
-    $('grafici-magazzino').append(articolo);
-    for (const [nome, periodo] of [['Periodo selezionato', periodi.attuale], ['Periodo di confronto', periodi.precedente]]) {
-        const situazione = fotografiaMagazzino(righe, periodo.fine, oggi);
-        const valore = situazione
-            ? `${situazione.numero} copie in vendita, capitale immobilizzato ${denaro(situazione.immobilizzato)}`
-            : 'consistenza e capitale immobilizzato non determinabili';
-        articolo.append(elemento('p', `${nome} al ${periodo.fine}: ${valore}.`));
-    }
-    articolo.append(elemento('p', 'L’andamento e la variazione tra giacenze richiedono lo storico degli ingressi in vendita e delle uscite dalla vendita.'));
-}
-
 export function aggiornaMagazzino() {
     if (copie === null) return;
     $('indicatori-magazzino').replaceChildren();
@@ -144,9 +131,6 @@ export function aggiornaMagazzino() {
     const grafici = $('grafici-magazzino');
     grafici.append(grafico('anzianita', attuale.fasce, periodi.attuale, oggi),
         grafico('capitale', attuale.fasce, periodi.attuale, oggi));
-    indicatore(grafici, 'Indice di rotazione', 'Non determinabile',
-        'Manca uno storico dello stato di vendita sufficiente per calcolare il capitale medio immobilizzato.');
-    confrontoGiacenze(periodi, righe, oggi);
     $('tempi-vendita-analisi').replaceChildren(graficoVendite(righe, oggi));
     $('classifica-roi-analisi').replaceChildren(classificaRoi(righe, oggi));
     const storico = card('Top 10 per ROI di sempre');
