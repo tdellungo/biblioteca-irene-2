@@ -66,16 +66,23 @@ test('nuova copia: zero salvato, costo mancante omesso, data modificabile, valid
 test('modulo nuovo: apertura e annullamento non salvano; invio esplicito salva una copia e blocca doppio invio', async () => {
     const { apriNuovaCopia } = await import('../src/js/nuova-copia.mjs');
     const precedente = globalThis.document;
+    const finestraPrecedente = globalThis.window;
     const creaNodo = () => ({ eventi: {}, disabled: false, addEventListener(nome, callback) { this.eventi[nome] = callback; } });
     const formNodo = { ...creaNodo(), ...form({ titolo: 'Test', dataAcquisto: '2025-01-01' }), reportValidity: () => true };
     const annulla = creaNodo(), submit = creaNodo(), errore = creaNodo();
-    formNodo.querySelector = () => submit;
+    const campoIsbn = { ...creaNodo(), value: '' };
+    const namedItem = formNodo.elements.namedItem;
+    formNodo.elements.namedItem = nome => nome === 'isbn' ? campoIsbn : namedItem(nome);
+    const area = { ...creaNodo(), querySelector: () => creaNodo() };
+    formNodo.querySelector = selettore => selettore === '[type="submit"]' ? submit
+        : selettore === '[data-anteprima-isbn]' ? area : creaNodo();
     const overlay = { remove() { this.rimosso = true; }, querySelector(selettore) {
         return { form: formNodo, '.annulla': annulla, '.errore-inserimento': errore }[selettore];
     } };
     let scritture = 0, completa;
     try {
         globalThis.document = { querySelector: () => null, createElement: () => overlay, body: { appendChild() {} } };
+        globalThis.window = { addEventListener() {}, removeEventListener() {} };
         apriNuovaCopia(async () => { scritture++; await new Promise(resolve => { completa = resolve; }); });
         assert.match(overlay.innerHTML, new RegExp(`name="dataAcquisto"[^>]*value="${oggiRoma()}"`));
         assert.equal(scritture, 0);
@@ -90,5 +97,5 @@ test('modulo nuovo: apertura e annullamento non salvano; invio esplicito salva u
         completa();
         await invio;
         assert.equal(submit.disabled, false);
-    } finally { globalThis.document = precedente; }
+    } finally { globalThis.document = precedente; globalThis.window = finestraPrecedente; }
 });

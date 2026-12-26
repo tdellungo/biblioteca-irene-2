@@ -44,6 +44,8 @@ export const signOut = async auth => {
 };
 `;
 
+const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3YoQ3AIBRF0Q+q7ncBEtZgu6YLlJVwrEHyJ8AhSGsrMRVN7tVHPfncLas1L+thv7d2uXZUyyWeY/o6NVmWoJt1iX2EvUxNbIbFYrFYLBaLxWKxWCz2neML+qV9AC3pFtpmSC5gAAAAAElFTkSuQmCC';
+
 (async () => {
     const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true });
     try {
@@ -51,6 +53,24 @@ export const signOut = async auth => {
         const errori = [];
         pagina.on('pageerror', errore => errori.push(errore.message));
         await pagina.addInitScript(() => Object.assign(window, { scritture: 0, inizializzazioni: 0, sottoscrizioni: 0, sganci: 0 }));
+        await pagina.addInitScript(async base64 => {
+            Object.defineProperty(navigator, 'mediaDevices', {
+                value: { getUserMedia: async () => {
+                    const immagine = new Image();
+                    immagine.src = 'data:image/png;base64,' + base64;
+                    await immagine.decode();
+                    const canvas = document.createElement('canvas');
+                    canvas.width = immagine.width;
+                    canvas.height = immagine.height;
+                    const contesto = canvas.getContext('2d');
+                    contesto.drawImage(immagine, 0, 0);
+                    const stream = canvas.captureStream(10);
+                    window.tracciaIsbn = stream.getVideoTracks()[0];
+                    return stream;
+                } }
+            });
+        }, codiceFoto);
+        let ricercheIsbn = 0;
         await pagina.route('**/*', async route => {
             const url = new URL(route.request().url());
             const nome = url.pathname.split('/').at(-1);
@@ -58,6 +78,18 @@ export const signOut = async auth => {
                 const body = { 'firebase-app.js': app, 'firebase-auth.js': auth, 'firebase-firestore.js': firestore }[nome];
                 assert(body, url.href);
                 return route.fulfill({ contentType: 'text/javascript', body });
+            }
+            if (url.hostname === 'www.googleapis.com' && url.pathname === '/books/v1/volumes') {
+                ricercheIsbn++;
+                return route.fulfill({ status: 429, json: {}, headers: { 'Access-Control-Allow-Origin': '*' } });
+            }
+            if (url.hostname === 'openlibrary.org' && url.pathname === '/api/books') {
+                ricercheIsbn++;
+                assert.equal(url.searchParams.get('bibkeys'), 'ISBN:9780140328721');
+                return route.fulfill({ json: { 'ISBN:9780140328721': {
+                    title: 'Nuova copia simulata', authors: [{ name: 'Autore simulato' }],
+                    publishers: [{ name: 'Editore simulato' }], publish_date: '1984'
+                } }, headers: { 'Access-Control-Allow-Origin': '*' } });
             }
             assert.equal(url.origin + '/', base);
             if (nome === 'accesso-config.mjs') return route.fulfill({
@@ -169,9 +201,29 @@ export const signOut = async auth => {
         await pagina.getByRole('link', { name: 'Apri il catalogo di prova' }).click();
         await pagina.getByRole('button', { name: /Nuova copia/ }).click();
         const modulo = pagina.getByRole('form', { name: 'Nuova copia' });
-        await modulo.getByLabel('Titolo').fill('Nuova copia simulata');
+        await modulo.locator('[data-foto-isbn]').setInputFiles({
+            name: 'ISBN.png', mimeType: 'image/png', buffer: Buffer.from(codiceFoto, 'base64')
+        });
+        await modulo.getByText('Dati proposti da Open Library.', { exact: false }).waitFor();
+        assert.equal(await modulo.getByLabel('ISBN', { exact: true }).inputValue(), '9780140328721');
+        assert.equal(await modulo.getByLabel('Titolo', { exact: true }).inputValue(), 'Nuova copia simulata');
+        assert.equal(await modulo.getByLabel('Editore', { exact: true }).inputValue(), 'Editore simulato');
+        await modulo.getByRole('button', { name: 'Scansiona ISBN' }).click();
+        await modulo.getByText('Dati proposti da Open Library.', { exact: false }).waitFor();
+        assert.equal(await pagina.evaluate(() => tracciaIsbn.readyState), 'ended');
+        assert.equal(await modulo.getByLabel('Autore', { exact: true }).inputValue(), 'Autore simulato');
+        assert.equal(await pagina.evaluate(() => scritture), 0);
         await modulo.getByRole('button', { name: 'Salva nuova copia' }).click();
         const copia = pagina.locator('.libro').filter({ hasText: 'Nuova copia simulata' });
+        await copia.waitFor();
+        const ricerchePrima = ricercheIsbn;
+        await pagina.getByRole('button', { name: /Nuova copia/ }).click();
+        await modulo.getByLabel('ISBN', { exact: true }).fill('0-14-032872-6');
+        await modulo.getByRole('button', { name: 'Cerca ISBN' }).click();
+        await modulo.getByText('Dati proposti dal catalogo.', { exact: false }).waitFor();
+        assert.equal(await modulo.getByLabel('ISBN', { exact: true }).inputValue(), '9780140328721');
+        assert.equal(ricercheIsbn, ricerchePrima);
+        await modulo.getByRole('button', { name: 'Annulla', exact: true }).click();
         await copia.getByRole('button', { name: /Scheda/ }).click();
         await pagina.getByRole('button', { name: 'Modifica copia' }).click();
         await pagina.locator('#edit-stato').selectOption('perso');
@@ -223,6 +275,6 @@ export const signOut = async auth => {
         await pagina.reload();
         assert.equal(await copia.count(), 0);
         assert.deepEqual(errori, []);
-        console.log('PASS nuova beta: sessione ricordata e logout, aggiornamento in diretta, riepilogo, scheda, prova isolata, esclusione reversibile.');
+        console.log('PASS nuova beta: sessione ricordata e logout, aggiornamento in diretta, riepilogo, scansione ISBN da foto e fotocamera, prova isolata, esclusione reversibile.');
     } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });

@@ -1073,3 +1073,18 @@ footer {
 .azione-vendita input { box-sizing: border-box; min-height: 44px; width: 100%; }
 .controlli-azione-vendita { justify-content: flex-end; margin-top: 8px; }
 .errore-azione-vendita { color: #962527; }
+
+.isbn-nuova-copia { display: grid; gap: 8px; margin-bottom: 16px; }
+.isbn-nuova-copia label { display: grid; gap: 4px; }
+.azioni-isbn { display: flex; flex-wrap: wrap; gap: 8px; }
+.isbn-nuova-copia button { min-height: 44px; }
+.isbn-nuova-copia [data-stato-isbn] { margin: 0; }
+.isbn-nuova-copia [data-stato-isbn]:empty { display: none; }
+.isbn-nuova-copia video {
+    display: block;
+    width: 100%;
+    max-height: 230px;
+    background: #222;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}

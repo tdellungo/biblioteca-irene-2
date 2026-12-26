@@ -2379,5 +2379,5 @@ document.querySelector('#btn-nuova-copia')?.addEventListener('click', () => {
         if (!libri.some(libro => libro.id === riferimento.id)) libri.push({ ...dati, id: riferimento.id });
         aggiornaStatistiche();
         mostraLibri();
-    });
+    }, { copie: () => libri, signal: corrente.annulla.signal });
 });
