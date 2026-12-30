@@ -2,6 +2,7 @@ import { importo, dataCatalogo, oggiRoma } from './dati-commerciali.mjs';
 import { cercaIsbnNelCatalogo, cercaIsbnOnline, isbnCanonico } from './isbn.mjs';
 import { collegaScannerIsbn } from './scanner-isbn.mjs';
 import { sorgenteCopertina } from './copertina.mjs';
+import { collegaSuggerimentiCopia } from './suggerimenti-copia.mjs';
 
 export function datiNuovaCopia(form, istante = new Date()) {
     const valore = nome => form.elements.namedItem(nome).value.trim();
@@ -24,6 +25,16 @@ export function datiNuovaCopia(form, istante = new Date()) {
     };
 }
 
+function campoSuggerimenti(nome, etichetta, attributi = '') {
+    return `
+        <div class="campo-suggerimenti">
+            <label for="nuova-${nome}">${etichetta}</label>
+            <input id="nuova-${nome}" name="${nome}" autocomplete="off" role="combobox"
+                aria-autocomplete="list" aria-expanded="false" aria-controls="suggerimenti-${nome}" ${attributi}>
+            <ul id="suggerimenti-${nome}" class="suggerimenti-copia" role="listbox" aria-label="Suggerimenti per ${etichetta}" hidden></ul>
+        </div>`;
+}
+
 export function apriNuovaCopia(salva, { copie = () => [], signal } = {}) {
     if (signal?.aborted || document.querySelector('#nuova-copia')) return;
     const overlay = document.createElement('div');
@@ -36,21 +47,21 @@ export function apriNuovaCopia(salva, { copie = () => [], signal } = {}) {
                 <label>ISBN <input name="isbn" autocomplete="off"></label>
                 <div class="azioni-isbn">
                     <button type="button" data-avvia-isbn>Scansiona ISBN</button>
-                    <button type="button" data-apri-foto-isbn>Leggi da una foto</button>
+                    <button type="button" data-apri-foto-isbn>Leggi ISBN da una foto</button>
                     <button type="button" data-cerca-isbn>Cerca ISBN</button>
                     <input type="file" accept="image/*" aria-label="Foto del codice ISBN" data-foto-isbn hidden>
                 </div>
                 <div data-anteprima-isbn hidden>
-                    <video autoplay muted playsinline aria-label="Inquadratura del codice a barre"></video>
+                    <div data-inquadratura-isbn aria-label="Inquadratura del codice a barre"></div>
                     <button type="button">Ferma scansione</button>
                 </div>
                 <p data-stato-isbn role="status"></p>
             </div>
             <div class="form-grid">
-                <label>Titolo <input name="titolo" required></label>
-                <label>Autore <input name="autore"></label>
-                <label>Editore <input name="editore"></label>
-                <label>Anno di edizione <input name="anno" inputmode="numeric"></label>
+                ${campoSuggerimenti('titolo', 'Titolo', 'required')}
+                ${campoSuggerimenti('autore', 'Autore')}
+                ${campoSuggerimenti('editore', 'Editore')}
+                ${campoSuggerimenti('anno', 'Anno di edizione', 'inputmode="numeric"')}
                 <label>Prezzo acquisto (€) <input name="prezzoAcquisto" type="number" min="0" step="0.01"></label>
                 <label>Data acquisto <input name="dataAcquisto" type="date" value="${oggiRoma()}" required></label>
             </div>
@@ -58,10 +69,11 @@ export function apriNuovaCopia(salva, { copie = () => [], signal } = {}) {
             <p role="alert" class="errore-inserimento"></p>
             <div class="scheda-actions">
                 <button type="button" class="annulla">Annulla</button>
-                <button type="submit">Salva nuova copia</button>
+                <button type="submit" class="salva-nuova-copia">Salva nuova copia</button>
             </div>
         </form>`;
     const form = overlay.querySelector('form');
+    collegaSuggerimentiCopia(form, copie);
     const campoIsbn = form.elements.namedItem('isbn');
     const stato = form.querySelector('[data-stato-isbn]');
     const cerca = form.querySelector('[data-cerca-isbn]');

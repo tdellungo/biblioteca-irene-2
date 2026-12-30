@@ -1,34 +1,40 @@
 import { isbnCanonico } from './isbn.mjs';
 
-let libreria;
-function caricaLettore() {
-    if (!libreria) {
-        libreria = new Promise((resolve, reject) => {
+const librerie = new Map();
+let cameraInAvvio = false;
+
+function caricaLibreria(nome, file) {
+    if (!librerie.has(nome)) {
+        const caricamento = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            const scadenza = setTimeout(() => fallita(), 10000);
+            const scadenza = setTimeout(fallita, 10000);
             function fallita() {
                 clearTimeout(scadenza);
                 script.remove();
                 reject(new Error('Lettore di codici a barre non disponibile.'));
             }
-            script.src = new URL('./vendor/zxing-browser-0.1.5.min.js', import.meta.url).href;
+            script.src = new URL('./vendor/' + file, import.meta.url).href;
             script.onload = () => {
                 clearTimeout(scadenza);
-                if (window.ZXingBrowser) resolve(window.ZXingBrowser);
+                if (window[nome]) resolve(window[nome]);
                 else fallita();
             };
             script.onerror = fallita;
             document.head.append(script);
         }).catch(errore => {
-            libreria = null;
+            librerie.delete(nome);
             throw errore;
         });
+        librerie.set(nome, caricamento);
     }
-    return libreria.then(({ BrowserMultiFormatReader, BarcodeFormat }) => {
-        const lettore = new BrowserMultiFormatReader();
-        lettore.possibleFormats = [BarcodeFormat.EAN_13];
-        return lettore;
-    });
+    return librerie.get(nome);
+}
+
+async function lettoreFoto() {
+    const { BrowserMultiFormatReader, BarcodeFormat } = await caricaLibreria('ZXingBrowser', 'zxing-browser-0.1.5.min.js');
+    const lettore = new BrowserMultiFormatReader();
+    lettore.possibleFormats = [BarcodeFormat.EAN_13];
+    return lettore;
 }
 
 const isbnLetto = risultato => {
@@ -38,7 +44,7 @@ const isbnLetto = risultato => {
 
 export function collegaScannerIsbn(form, accettaIsbn) {
     const area = form.querySelector('[data-anteprima-isbn]');
-    const video = area.querySelector('video');
+    const inquadratura = area.querySelector('[data-inquadratura-isbn]');
     const avvia = form.querySelector('[data-avvia-isbn]');
     const foto = form.querySelector('[data-foto-isbn]');
     const stato = form.querySelector('[data-stato-isbn]');
@@ -47,41 +53,76 @@ export function collegaScannerIsbn(form, accettaIsbn) {
     function ferma() {
         const corrente = lettura;
         lettura = null;
-        corrente?.controlli?.stop();
-        corrente?.stream?.getTracks().forEach(traccia => traccia.stop());
-        video.srcObject = null;
+        corrente?.fermaCamera?.();
+        inquadratura.replaceChildren();
         area.hidden = true;
         avvia.disabled = false;
     }
 
     avvia.addEventListener('click', async () => {
+        if (cameraInAvvio) {
+            stato.textContent = 'Attendi la conclusione della richiesta della fotocamera e riprova.';
+            return;
+        }
         ferma();
         const corrente = {};
         lettura = corrente;
         avvia.disabled = true;
         area.hidden = false;
         stato.textContent = 'Avvio della fotocamera…';
+        let quagga;
         try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: false, video: { facingMode: { ideal: 'environment' } }
-            });
+            quagga = await caricaLibreria('Quagga', 'quagga-0.12.1.min.js');
+            if (lettura !== corrente) return;
+            cameraInAvvio = true;
+            try {
+                await new Promise((resolve, reject) => quagga.init({
+                    inputStream: {
+                        name: 'Live', type: 'LiveStream', target: inquadratura,
+                        constraints: {
+                            facingMode: { ideal: 'environment' },
+                            width: { ideal: 1280 }, height: { ideal: 720 }
+                        },
+                        area: { top: '20%', right: '8%', left: '8%', bottom: '20%' }
+                    },
+                    locator: { patchSize: 'medium', halfSample: true },
+                    numOfWorkers: Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)),
+                    frequency: 12,
+                    decoder: { readers: ['ean_reader'], multiple: false },
+                    locate: true
+                }, errore => errore ? reject(errore) : resolve()));
+            } finally {
+                cameraInAvvio = false;
+            }
             if (lettura !== corrente) {
-                stream.getTracks().forEach(traccia => traccia.stop());
+                quagga.stop();
                 return;
             }
-            corrente.stream = stream;
-            const lettore = await caricaLettore();
-            if (lettura !== corrente) return;
-            stato.textContent = 'Inquadra il codice a barre ISBN sul retro del libro.';
-            const controlli = await lettore.decodeFromStream(stream, video, risultato => {
-                const isbn = isbnLetto(risultato);
+            let candidato, istante;
+            const rileva = risultato => {
+                const codice = risultato?.codeResult?.code ?? '';
+                if (!/^97[89]\d{10}$/.test(codice)) return;
+                const isbn = isbnCanonico(codice);
                 if (!isbn || lettura !== corrente) return;
-                ferma();
-                accettaIsbn(isbn);
-            });
-            if (lettura === corrente) corrente.controlli = controlli;
-            else controlli.stop();
+                const ora = Date.now();
+                if (candidato === isbn && ora - istante < 1800) {
+                    ferma();
+                    accettaIsbn(isbn);
+                    return;
+                }
+                candidato = isbn;
+                istante = ora;
+                stato.textContent = 'Codice rilevato. Mantieni fermo il libro per confermare.';
+            };
+            corrente.fermaCamera = () => {
+                quagga.offDetected(rileva);
+                quagga.stop();
+            };
+            quagga.onDetected(rileva);
+            quagga.start();
+            stato.textContent = 'Inquadra il codice a barre ISBN sul retro del libro.';
         } catch {
+            quagga?.CameraAccess.release();
             if (lettura !== corrente) return;
             ferma();
             stato.textContent = 'Impossibile avviare la scansione. Controlla il permesso della fotocamera, usa una foto o digita l’ISBN.';
@@ -103,7 +144,7 @@ export function collegaScannerIsbn(form, accettaIsbn) {
         const url = URL.createObjectURL(file);
         stato.textContent = 'Lettura del codice dalla foto…';
         try {
-            const lettore = await caricaLettore();
+            const lettore = await lettoreFoto();
             if (lettura !== corrente) return;
             const isbn = isbnLetto(await lettore.decodeFromImageUrl(url));
             if (lettura !== corrente) return;

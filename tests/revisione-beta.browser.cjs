@@ -55,19 +55,31 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         await pagina.addInitScript(() => Object.assign(window, { scritture: 0, inizializzazioni: 0, sottoscrizioni: 0, sganci: 0 }));
         await pagina.addInitScript(async base64 => {
             Object.defineProperty(navigator, 'mediaDevices', {
-                value: { getUserMedia: async () => {
-                    const immagine = new Image();
-                    immagine.src = 'data:image/png;base64,' + base64;
-                    await immagine.decode();
-                    const canvas = document.createElement('canvas');
-                    canvas.width = immagine.width;
-                    canvas.height = immagine.height;
-                    const contesto = canvas.getContext('2d');
-                    contesto.drawImage(immagine, 0, 0);
-                    const stream = canvas.captureStream(10);
-                    window.tracciaIsbn = stream.getVideoTracks()[0];
-                    return stream;
-                } }
+                value: {
+                    enumerateDevices: async () => [],
+                    getUserMedia: async () => {
+                        const immagine = new Image();
+                        immagine.src = 'data:image/png;base64,' + base64;
+                        await immagine.decode();
+                        const canvas = document.createElement('canvas');
+                        canvas.width = 1280;
+                        canvas.height = 720;
+                        const contesto = canvas.getContext('2d');
+                        const stream = canvas.captureStream(12);
+                        const traccia = stream.getVideoTracks()[0];
+                        window.tracciaIsbn = traccia;
+                        function fotogramma() {
+                            if (traccia.readyState === 'ended') return;
+                            contesto.fillStyle = 'white';
+                            contesto.fillRect(0, 0, canvas.width, canvas.height);
+                            contesto.imageSmoothingEnabled = false;
+                            contesto.drawImage(immagine, 301, 245, 678, 230);
+                            requestAnimationFrame(fotogramma);
+                        }
+                        fotogramma();
+                        return stream;
+                    }
+                }
             });
         }, codiceFoto);
         let ricercheIsbn = 0;
@@ -110,6 +122,7 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         await pagina.getByLabel('Ricordami su questo browser').check();
         await accedi.click();
         await pagina.getByRole('heading', { name: 'Copia iniziale', exact: true }).waitFor();
+        assert.equal(await pagina.locator('.libro').getByRole('button', { name: 'Cedi', exact: true }).count(), 0);
         assert.equal(await pagina.getByRole('button', { name: /Nuova copia/ }).isVisible(), false);
         await pagina.evaluate(() => pubblica([{ id: 'finta', titolo: 'Dato dalla cache' }], { fromCache: true }));
         assert.equal(await pagina.getByText('Dato dalla cache', { exact: true }).count(), 0);
@@ -223,8 +236,22 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         await modulo.getByText('Dati proposti dal catalogo.', { exact: false }).waitFor();
         assert.equal(await modulo.getByLabel('ISBN', { exact: true }).inputValue(), '9780140328721');
         assert.equal(ricercheIsbn, ricerchePrima);
+        const editore = modulo.getByLabel('Editore', { exact: true });
+        await editore.fill('ditore sim');
+        await modulo.getByRole('option', { name: 'Editore simulato', exact: true }).click();
+        assert.equal(await editore.inputValue(), 'Editore simulato');
+        const autore = modulo.getByLabel('Autore', { exact: true });
+        await autore.fill('aut');
+        await autore.press('ArrowDown');
+        await autore.press('Enter');
+        assert.equal(await autore.inputValue(), 'Autore simulato');
         await modulo.getByRole('button', { name: 'Annulla', exact: true }).click();
         await copia.getByRole('button', { name: /Scheda/ }).click();
+        const pannello = pagina.locator('#scheda-copia .scheda');
+        assert(await pannello.evaluate(el => el.clientWidth === innerWidth && el.scrollWidth <= el.clientWidth));
+        await pannello.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        const indietroScheda = await pannello.getByRole('button', { name: 'Indietro' }).boundingBox();
+        assert(indietroScheda.y >= 0 && indietroScheda.y + indietroScheda.height <= 720);
         await pagina.getByRole('button', { name: 'Modifica copia' }).click();
         await pagina.locator('#edit-stato').selectOption('perso');
         await pagina.getByRole('button', { name: /Salva modifiche/ }).click();
@@ -243,12 +270,14 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         await copia.waitFor();
         assert.deepEqual(await storico(), [['collezione', 'perso'], ['perso', 'vendita']]);
         await copia.getByRole('button', { name: /Scheda/ }).click();
-        await pagina.getByRole('button', { name: 'Cedi', exact: true }).click();
+        await pagina.locator('#scheda-copia').getByRole('button', { name: 'Cedi', exact: true }).click();
         const cessione = pagina.getByRole('dialog', { name: 'Registra cessione' });
         await cessione.getByRole('button', { name: 'Annulla', exact: true }).click();
         assert.equal(await cessione.isVisible(), false);
         assert.deepEqual(await storico(), [['collezione', 'perso'], ['perso', 'vendita']]);
-        await pagina.getByRole('button', { name: 'Cedi', exact: true }).click();
+        await pagina.locator('#scheda-copia').getByRole('button', { name: 'Indietro' }).click();
+        await copia.getByRole('button', { name: 'Cedi', exact: true }).click();
+        assert.equal(await pagina.locator('#scheda-copia').count(), 0);
         await cessione.getByLabel('Prezzo di cessione (€)').fill('0');
         await cessione.getByLabel('Data di cessione').fill('2026-03-01');
         await cessione.getByLabel('Canale di vendita').fill('Privato');
@@ -257,8 +286,8 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         assert.equal(await copia.locator('time').getAttribute('datetime'), '2026-03-01');
         assert.deepEqual(await storico(), [['collezione', 'perso'], ['perso', 'vendita'], ['vendita', 'ceduto']]);
         assert.equal(await pagina.evaluate(() => irenusCopie.find(c => c.titolo === 'Nuova copia simulata').prezzoCessione), '0');
-        assert.equal(await pagina.getByRole('button', { name: 'Cedi', exact: true }).count(), 0);
-        await pagina.locator('#scheda-copia').getByRole('button', { name: 'Indietro' }).click();
+        assert.equal(await copia.getByRole('button', { name: 'Cedi', exact: true }).count(), 0);
+        assert.equal(await pagina.locator('#scheda-copia').count(), 0);
 
         const altra = pagina.locator('.libro').filter({ hasText: 'Seconda copia di esempio' });
         await altra.getByRole('button', { name: /Scheda/ }).click();

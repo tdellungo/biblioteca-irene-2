@@ -711,6 +711,9 @@ function mostraLibri() {
                             : ""
                     }
 
+                    ${!solaLettura && stato === 'vendita' ? `
+                        <button type="button" class="cedi-anteprima" data-azione="cedi-anteprima">Cedi</button>
+                    ` : ''}
                     <button
                         class="scheda-btn"
                         data-azione="scheda-btn">
@@ -721,6 +724,8 @@ function mostraLibri() {
 
         `;
         scheda.querySelector('[data-azione="scheda-btn"]').addEventListener("click", () => mostraScheda(libro.id));
+        scheda.querySelector('[data-azione="cedi-anteprima"]')?.addEventListener('click', () =>
+            apriAzioneVendita(scheda, libro, 'ceduto', sessione, { riapriScheda: false }));
         aggiungiCopertina(scheda.querySelector(".libro-miniatura"), sorgenteCopertina(libro.cover), { miniatura: true });
         schede.append(scheda);
     }
@@ -738,10 +743,11 @@ window.chiudiScheda = function() {
 function chiudiFinestreCopia() {
     document.querySelectorAll('#scheda-copia, #modifica-copia').forEach(finestra => finestra.remove());
 }
-function apriAzioneVendita(scheda, libro, nuovoStato, corrente) {
+function apriAzioneVendita(scheda, libro, nuovoStato, corrente, { riapriScheda = true } = {}) {
     if (solaLettura || !sessioneValida(corrente) || !scheda.isConnected) return;
     if (libri.find(copia => copia.id === libro.id)?.stato !== 'vendita') {
-        mostraScheda(libro.id);
+        if (riapriScheda) mostraScheda(libro.id);
+        else mostraLibri();
         return;
     }
     const cessione = nuovoStato === 'ceduto';
@@ -806,7 +812,7 @@ function apriAzioneVendita(scheda, libro, nuovoStato, corrente) {
             dialogo.close();
             aggiornaStatistiche();
             mostraLibri();
-            if (ancoraAperta) mostraScheda(libro.id);
+            if (ancoraAperta && riapriScheda) mostraScheda(libro.id);
         } catch (causa) {
             if (!sessioneValida(corrente)) return;
             console.error('Errore nella modifica dello stato:', causa);
@@ -900,11 +906,11 @@ if (valoreStorico !== null) {
 
         <div class="scheda">
 
-            <button type="button" class="scheda-chiudi" onclick="chiudiScheda()" aria-label="Indietro">
-                <span aria-hidden="true">←</span>
-            </button>
-
-
+            <div class="scheda-navigazione">
+                <button type="button" class="scheda-chiudi" onclick="chiudiScheda()" aria-label="Indietro">
+                    <span aria-hidden="true">←</span><span class="scheda-chiudi-testo" aria-hidden="true"> Indietro</span>
+                </button>
+            </div>
 
             <div class="scheda-header">
 

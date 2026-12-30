@@ -67,8 +67,8 @@ test('modulo nuovo: apertura e annullamento non salvano; invio esplicito salva u
     const { apriNuovaCopia } = await import('../src/js/nuova-copia.mjs');
     const precedente = globalThis.document;
     const finestraPrecedente = globalThis.window;
-    const creaNodo = () => ({ eventi: {}, disabled: false, addEventListener(nome, callback) { this.eventi[nome] = callback; } });
-    const formNodo = { ...creaNodo(), ...form({ titolo: 'Test', dataAcquisto: '2025-01-01' }), reportValidity: () => true };
+    const creaNodo = () => ({ eventi: {}, disabled: false, replaceChildren() {}, addEventListener(nome, callback) { this.eventi[nome] = callback; } });
+    const formNodo = { ...creaNodo(), querySelectorAll: () => [], ...form({ titolo: 'Test', dataAcquisto: '2025-01-01' }), reportValidity: () => true };
     const annulla = creaNodo(), submit = creaNodo(), errore = creaNodo();
     const campoIsbn = { ...creaNodo(), value: '' };
     const namedItem = formNodo.elements.namedItem;

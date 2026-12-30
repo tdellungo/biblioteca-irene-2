@@ -123,7 +123,7 @@ async function verificaCopertine() {
         await pagina.locator('#invenduti-opportunita [data-fascia="181-360"]').press('Enter');
         assert.equal(await libri.count(), 2);
         assert(await pagina.locator('#filtro-economico').isVisible());
-        assert.equal(await riga('Autrice Alfa').locator('button').count(), 1);
+        assert.equal(await riga('Autrice Alfa').locator('button').count(), 2);
         assert.equal(await riga('Autrice Alfa').locator('.libro-miniatura button, .libro-miniatura a, .libro-miniatura [tabindex]').count(), 0);
         await riga('Autrice Alfa').getByRole('button', { name: /Scheda/ }).press('Enter');
         const scheda = pagina.locator('#scheda-copia');

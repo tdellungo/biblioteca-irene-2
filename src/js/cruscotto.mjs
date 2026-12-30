@@ -34,18 +34,25 @@ function mostraDestinazione(destinazione) {
 }
 
 function vaiA(destinazione) {
-    if (destinazione.vista === corrente.vista && destinazione.pannello === corrente.pannello && destinazione.dettaglio === corrente.dettaglio) return;
+    if (destinazione.vista === corrente.vista && destinazione.pannello === corrente.pannello && destinazione.dettaglio === corrente.dettaglio) return false;
     precedenti.push(corrente);
     mostraDestinazione(destinazione);
+    return true;
 }
 
 viste.forEach(pulsante => pulsante.addEventListener('click', () => {
-    vaiA({ ...corrente, vista: pulsante.dataset.vista });
+    if (!vaiA({ ...corrente, vista: pulsante.dataset.vista })) return;
     if (corrente.vista === 'cruscotto') document.getElementById('titolo-cruscotto').focus();
+    if (window.matchMedia('(max-width: 700px)').matches) {
+        document.querySelector('.vista-nav').scrollIntoView({ block: 'start' });
+    }
 }));
 
 sezioni.forEach(pulsante => pulsante.addEventListener('click', () => {
-    vaiA({ vista: corrente.vista, pannello: pulsante.dataset.pannello });
+    if (vaiA({ vista: corrente.vista, pannello: pulsante.dataset.pannello })
+        && window.matchMedia('(max-width: 700px)').matches) {
+        document.querySelector('.cruscotto-nav').scrollIntoView({ block: 'start' });
+    }
 }));
 
 indietro.addEventListener('click', () => {
