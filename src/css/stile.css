@@ -1135,10 +1135,8 @@ footer {
 .isbn-nuova-copia video {
     display: block;
     width: 100%;
-    max-height: 230px;
-    background: #222;
-    border-radius: 8px;
-    margin-bottom: 8px;
+    height: 100%;
+    object-fit: cover;
 }
 
 #nuova-copia .salva-nuova-copia {
@@ -1151,11 +1149,18 @@ footer {
 #nuova-copia .salva-nuova-copia:hover { background: #315568; }
 #nuova-copia .salva-nuova-copia:focus-visible { outline: 2px solid #176da1; outline-offset: 3px; }
 #nuova-copia .salva-nuova-copia:disabled { opacity: .7; }
-.isbn-nuova-copia [data-inquadratura-isbn] { position: relative; }
+.isbn-nuova-copia [data-inquadratura-isbn] {
+    position: relative;
+    height: clamp(180px, 36svh, 320px);
+    overflow: hidden;
+    background: #222;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
 .isbn-nuova-copia [data-inquadratura-isbn]:has(video)::after {
     content: "";
     position: absolute;
-    inset: 20% 8%;
+    inset: 30% 10%;
     border: 2px solid #70e3ad;
     border-radius: 6px;
     pointer-events: none;

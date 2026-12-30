@@ -81,11 +81,11 @@ export function collegaScannerIsbn(form, accettaIsbn) {
                         name: 'Live', type: 'LiveStream', target: inquadratura,
                         constraints: {
                             facingMode: { ideal: 'environment' },
-                            width: { ideal: 1280 }, height: { ideal: 720 }
+                            width: { ideal: 1920 }, height: { ideal: 1080 }
                         },
-                        area: { top: '20%', right: '8%', left: '8%', bottom: '20%' }
+                        area: { top: '35%', right: '12%', left: '12%', bottom: '35%' }
                     },
-                    locator: { patchSize: 'medium', halfSample: true },
+                    locator: { patchSize: 'small', halfSample: false },
                     numOfWorkers: Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)),
                     frequency: 12,
                     decoder: { readers: ['ean_reader'], multiple: false },
@@ -105,7 +105,7 @@ export function collegaScannerIsbn(form, accettaIsbn) {
                 const isbn = isbnCanonico(codice);
                 if (!isbn || lettura !== corrente) return;
                 const ora = Date.now();
-                if (candidato === isbn && ora - istante < 1800) {
+                if (candidato === isbn && ora - istante < 3000) {
                     ferma();
                     accettaIsbn(isbn);
                     return;

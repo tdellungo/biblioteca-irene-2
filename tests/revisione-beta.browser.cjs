@@ -62,8 +62,9 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
                         immagine.src = 'data:image/png;base64,' + base64;
                         await immagine.decode();
                         const canvas = document.createElement('canvas');
-                        canvas.width = 1280;
-                        canvas.height = 720;
+                        const [larghezza, altezza] = window.dimensioniFotocamera;
+                        canvas.width = larghezza;
+                        canvas.height = altezza;
                         const contesto = canvas.getContext('2d');
                         const stream = canvas.captureStream(12);
                         const traccia = stream.getVideoTracks()[0];
@@ -73,7 +74,9 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
                             contesto.fillStyle = 'white';
                             contesto.fillRect(0, 0, canvas.width, canvas.height);
                             contesto.imageSmoothingEnabled = false;
-                            contesto.drawImage(immagine, 301, 245, 678, 230);
+                            if (window.mostraCodicePiccolo) {
+                                contesto.drawImage(immagine, (larghezza - 226) / 2, (altezza - 180) / 2, 226, 180);
+                            }
                             requestAnimationFrame(fotogramma);
                         }
                         fotogramma();
@@ -221,9 +224,24 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         assert.equal(await modulo.getByLabel('ISBN', { exact: true }).inputValue(), '9780140328721');
         assert.equal(await modulo.getByLabel('Titolo', { exact: true }).inputValue(), 'Nuova copia simulata');
         assert.equal(await modulo.getByLabel('Editore', { exact: true }).inputValue(), 'Editore simulato');
-        await modulo.getByRole('button', { name: 'Scansiona ISBN' }).click();
-        await modulo.getByText('Dati proposti da Open Library.', { exact: false }).waitFor();
-        assert.equal(await pagina.evaluate(() => tracciaIsbn.readyState), 'ended');
+        for (const dimensioni of [[1080, 1920], [1280, 720]]) {
+            await pagina.evaluate(dimensioni => {
+                window.dimensioniFotocamera = dimensioni;
+                window.mostraCodicePiccolo = false;
+            }, dimensioni);
+            await modulo.getByLabel('ISBN', { exact: true }).clear();
+            await modulo.getByRole('button', { name: 'Scansiona ISBN' }).click();
+            await modulo.getByText('Inquadra il codice a barre ISBN sul retro del libro.').waitFor();
+            assert(await modulo.locator('[data-inquadratura-isbn] video').evaluate((video, [larghezza, altezza]) =>
+                video.videoWidth === larghezza && video.videoHeight === altezza
+                && getComputedStyle(video).objectFit === 'cover'
+                && video.clientWidth === video.parentElement.clientWidth
+                && video.clientHeight === video.parentElement.clientHeight, dimensioni));
+            await pagina.evaluate(() => { window.mostraCodicePiccolo = true; });
+            await modulo.getByText('Dati proposti da Open Library.', { exact: false }).waitFor({ timeout: 10000 });
+            assert.equal(await modulo.getByLabel('ISBN', { exact: true }).inputValue(), '9780140328721');
+            assert.equal(await pagina.evaluate(() => tracciaIsbn.readyState), 'ended');
+        }
         assert.equal(await modulo.getByLabel('Autore', { exact: true }).inputValue(), 'Autore simulato');
         assert.equal(await pagina.evaluate(() => scritture), 0);
         await modulo.getByRole('button', { name: 'Salva nuova copia' }).click();
