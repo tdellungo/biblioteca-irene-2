@@ -106,6 +106,23 @@ section {
     flex-wrap: wrap;
 }
 
+@media (max-width: 700px) {
+    #vista-catalogo .toolbar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: start;
+        gap: 12px;
+        padding: 14px;
+    }
+
+    #search-filter, #vista-catalogo .filters { width: 100%; }
+    #search-filter { font-size: 16px; }
+    #vista-catalogo .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #vista-catalogo .filter-btn { min-height: 44px; padding-inline: 8px; overflow-wrap: anywhere; }
+    #vista-catalogo .toolbar > :is(label, button) { max-width: 100%; }
+    #file-verifica-backup { display: block; width: 100%; }
+}
+
 button {
     padding: 10px 16px;
     border: 1px solid #ccc;
@@ -1122,7 +1139,7 @@ footer {
 .azione-vendita::backdrop { background: rgb(0 0 0 / 55%); }
 .azione-vendita form, .azione-vendita label { display: grid; gap: 8px; }
 .azione-vendita h3, .azione-vendita p { margin: 0; overflow-wrap: anywhere; }
-.azione-vendita input { box-sizing: border-box; min-height: 44px; width: 100%; }
+.azione-vendita :is(input, select) { box-sizing: border-box; min-height: 44px; width: 100%; max-width: 100%; font-size: 16px; }
 .controlli-azione-vendita { justify-content: flex-end; margin-top: 8px; }
 .errore-azione-vendita { color: #962527; }
 

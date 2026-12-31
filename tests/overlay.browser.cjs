@@ -80,7 +80,7 @@ await p.waitForTimeout(600);
 assert.equal(await p.evaluate(()=>scritture.filter(s=>s.tipo==='add').length),1);
 assert.equal(await p.evaluate(()=>scritture.find(s=>s.tipo==='add').dati.dataAcquisto),'2024-12-02');
 await p.locator('#search-filter').fill('Nuova sintetica');assert.equal(await p.locator('.libro').count(),1);
-await p.getByRole('button',{name:'In collezione',exact:true}).click();assert.equal(await p.locator('.libro').count(),1);
+await p.getByRole('button',{name:'In vendita',exact:true}).click();assert.equal(await p.locator('.libro').count(),1);
 assert.deepEqual(errors,[]);
 console.log('PASS regressione overlay: due cicli consecutivi senza pulizia artificiale; annullamento e chiusura senza scritture.');
 console.log('PASS browser: integrazione, date modificabili, fallback, apertura/annullamento senza scritture, patch conservativa, salvataggio esplicito, doppio invio, ricerca e filtri. Firebase completamente simulato.');

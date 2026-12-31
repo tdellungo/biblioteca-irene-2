@@ -51,14 +51,15 @@ function form(valori) {
     return { elements: { namedItem: nome => ({ value: valori[nome] ?? '' }) } };
 }
 test('nuova copia: zero salvato, costo mancante omesso, data modificabile, validazione', () => {
-    const valori = { titolo: 'Copia sintetica', dataAcquisto: '2025-01-01', prezzoAcquisto: '0' };
+    const valori = { stato: 'vendita', titolo: 'Copia sintetica', dataAcquisto: '2025-01-01', prezzoAcquisto: '0' };
     const copia = datiNuovaCopia(form(valori), new Date('2026-01-01T12:00:00Z'));
     assert.equal(copia.prezzoAcquisto, 0);
     assert.equal(copia.dataAcquisto, '2025-01-01');
     assert.equal(copia.creato, '2026-01-01T12:00:00.000Z');
-    assert.equal(copia.stato, 'collezione');
+    assert.equal(copia.stato, 'vendita');
+    assert.equal(datiNuovaCopia(form({ ...valori, stato: 'collezione' })).stato, 'collezione');
     assert.equal('prezzoAcquisto' in datiNuovaCopia(form({ ...valori, prezzoAcquisto: '' })), false);
-    for (const variazione of [{ titolo: '' }, { dataAcquisto: '' }, { dataAcquisto: '2025-02-30' }, { prezzoAcquisto: '-1' }]) {
+    for (const variazione of [{ stato: 'ceduto' }, { titolo: '' }, { dataAcquisto: '' }, { dataAcquisto: '2025-02-30' }, { prezzoAcquisto: '-1' }]) {
         assert.throws(() => datiNuovaCopia(form({ ...valori, ...variazione })));
     }
 });
@@ -68,7 +69,7 @@ test('modulo nuovo: apertura e annullamento non salvano; invio esplicito salva u
     const precedente = globalThis.document;
     const finestraPrecedente = globalThis.window;
     const creaNodo = () => ({ eventi: {}, disabled: false, replaceChildren() {}, addEventListener(nome, callback) { this.eventi[nome] = callback; } });
-    const formNodo = { ...creaNodo(), querySelectorAll: () => [], ...form({ titolo: 'Test', dataAcquisto: '2025-01-01' }), reportValidity: () => true };
+    const formNodo = { ...creaNodo(), querySelectorAll: () => [], ...form({ titolo: 'Test', stato: 'vendita', dataAcquisto: '2025-01-01' }), reportValidity: () => true };
     const annulla = creaNodo(), submit = creaNodo(), errore = creaNodo();
     const campoIsbn = { ...creaNodo(), value: '' };
     const namedItem = formNodo.elements.namedItem;

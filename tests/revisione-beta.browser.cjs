@@ -96,10 +96,20 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
             }
             if (url.hostname === 'www.googleapis.com' && url.pathname === '/books/v1/volumes') {
                 ricercheIsbn++;
-                return route.fulfill({ status: 429, json: {}, headers: { 'Access-Control-Allow-Origin': '*' } });
+                assert.equal(url.searchParams.get('key'), 'chiave-di-prova');
+                const headers = { 'Access-Control-Allow-Origin': '*' };
+                if (url.searchParams.get('q') === 'isbn:9788857016139') {
+                    return route.fulfill({ headers, json: { items: [{ volumeInfo: {
+                        title: 'Pimpa. Che felicità', industryIdentifiers: [{ identifier: '9788857016139' }]
+                    } }] } });
+                }
+                return route.fulfill({ status: 429, json: {}, headers });
             }
             if (url.hostname === 'openlibrary.org' && url.pathname === '/api/books') {
                 ricercheIsbn++;
+                if (url.searchParams.get('bibkeys') === 'ISBN:9788831000000') {
+                    return route.fulfill({ json: {}, headers: { 'Access-Control-Allow-Origin': '*' } });
+                }
                 assert.equal(url.searchParams.get('bibkeys'), 'ISBN:9780140328721');
                 return route.fulfill({ json: { 'ISBN:9780140328721': {
                     title: 'Nuova copia simulata', authors: [{ name: 'Autore simulato' }],
@@ -110,6 +120,9 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
             if (nome === 'accesso-config.mjs') return route.fulfill({
                 contentType: 'text/javascript',
                 body: `export const solaLettura = true; export const hashUidAmministratore = '${hash}';`
+            });
+            if (nome === 'isbn-config.mjs') return route.fulfill({
+                contentType: 'text/javascript', body: 'export const chiaveGoogleBooks = "chiave-di-prova";'
             });
             const file = url.pathname.slice(1) || 'index.html';
             const body = await readFile(resolve(root, file));
@@ -215,8 +228,19 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         assert.equal(await pagina.getByText('Dato arrivato dopo l’uscita', { exact: true }).count(), 0);
 
         await pagina.getByRole('link', { name: 'Apri il catalogo di prova' }).click();
+        const toolbar = pagina.locator('#vista-catalogo .toolbar');
+        assert(await toolbar.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth));
         await pagina.getByRole('button', { name: /Nuova copia/ }).click();
         const modulo = pagina.getByRole('form', { name: 'Nuova copia' });
+        assert.equal(await modulo.getByLabel('Stato', { exact: true }).inputValue(), 'vendita');
+        const isbn = modulo.getByLabel('ISBN', { exact: true });
+        await isbn.fill('9788857016139');
+        await modulo.getByRole('button', { name: 'Cerca ISBN' }).click();
+        await modulo.getByText('Dati proposti da Google Books.', { exact: false }).waitFor();
+        assert.equal(await modulo.getByLabel('Titolo', { exact: true }).inputValue(), 'Pimpa. Che felicità');
+        await isbn.fill('9788831000000');
+        await modulo.getByRole('button', { name: 'Cerca ISBN' }).click();
+        await modulo.getByText('Google Books non è disponibile. Nessuna corrispondenza in Open Library.', { exact: false }).waitFor();
         await modulo.locator('[data-foto-isbn]').setInputFiles({
             name: 'ISBN.png', mimeType: 'image/png', buffer: Buffer.from(codiceFoto, 'base64')
         });
@@ -278,7 +302,7 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         await pagina.getByRole('button', { name: 'Perse e danneggiate' }).click();
         await copia.waitFor();
         const storico = () => pagina.evaluate(() => irenusCopie.find(c => c.titolo === 'Nuova copia simulata').storicoStati.map(s => [s.da, s.a]));
-        assert.deepEqual(await storico(), [['collezione', 'perso']]);
+        assert.deepEqual(await storico(), [['vendita', 'perso']]);
         await copia.getByRole('button', { name: /Scheda/ }).click();
         await pagina.getByRole('button', { name: 'Modifica copia' }).click();
         await pagina.locator('#edit-stato').selectOption('vendita');
@@ -286,24 +310,25 @@ const codiceFoto = 'iVBORw0KGgoAAAANSUhEUgAAAVMAAABzAQAAAAAN69xbAAAAY0lEQVR42u3Y
         await pagina.locator('#scheda-copia').getByRole('button', { name: 'Indietro' }).click();
         await pagina.getByRole('button', { name: 'Tutti', exact: true }).click();
         await copia.waitFor();
-        assert.deepEqual(await storico(), [['collezione', 'perso'], ['perso', 'vendita']]);
+        assert.deepEqual(await storico(), [['vendita', 'perso'], ['perso', 'vendita']]);
         await copia.getByRole('button', { name: /Scheda/ }).click();
         await pagina.locator('#scheda-copia').getByRole('button', { name: 'Cedi', exact: true }).click();
         const cessione = pagina.getByRole('dialog', { name: 'Registra cessione' });
         await cessione.getByRole('button', { name: 'Annulla', exact: true }).click();
         assert.equal(await cessione.isVisible(), false);
-        assert.deepEqual(await storico(), [['collezione', 'perso'], ['perso', 'vendita']]);
+        assert.deepEqual(await storico(), [['vendita', 'perso'], ['perso', 'vendita']]);
         await pagina.locator('#scheda-copia').getByRole('button', { name: 'Indietro' }).click();
         await copia.getByRole('button', { name: 'Cedi', exact: true }).click();
         assert.equal(await pagina.locator('#scheda-copia').count(), 0);
         await cessione.getByLabel('Prezzo di cessione (€)').fill('0');
         await cessione.getByLabel('Data di cessione').fill('2026-03-01');
-        await cessione.getByLabel('Canale di vendita').fill('Privato');
+        await cessione.getByLabel('Canale di vendita').selectOption('Privato');
         await cessione.getByRole('button', { name: 'Conferma cessione' }).click();
         await copia.locator('.tag.ceduto').waitFor();
         assert.equal(await copia.locator('time').getAttribute('datetime'), '2026-03-01');
-        assert.deepEqual(await storico(), [['collezione', 'perso'], ['perso', 'vendita'], ['vendita', 'ceduto']]);
+        assert.deepEqual(await storico(), [['vendita', 'perso'], ['perso', 'vendita'], ['vendita', 'ceduto']]);
         assert.equal(await pagina.evaluate(() => irenusCopie.find(c => c.titolo === 'Nuova copia simulata').prezzoCessione), '0');
+        assert.equal(await pagina.evaluate(() => irenusCopie.find(c => c.titolo === 'Nuova copia simulata').canaleCessione), 'Privato');
         assert.equal(await copia.getByRole('button', { name: 'Cedi', exact: true }).count(), 0);
         assert.equal(await pagina.locator('#scheda-copia').count(), 0);
 

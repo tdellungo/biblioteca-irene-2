@@ -15,9 +15,11 @@ export function datiNuovaCopia(form, istante = new Date()) {
     const prezzoTesto = valore('prezzoAcquisto');
     const prezzo = importo(prezzoTesto);
     if (prezzoTesto && (prezzo === null || prezzo < 0)) throw new Error('Inserisci un prezzo valido, anche zero.');
+    const stato = valore('stato');
+    if (!['vendita', 'collezione'].includes(stato)) throw new Error('Scegli lo stato della nuova copia.');
     return {
         titolo, autore: valore('autore'), isbn: valore('isbn'),
-        stato: 'collezione', dataAcquisto,
+        stato, dataAcquisto,
         ...(valore('editore') ? { editore: valore('editore') } : {}),
         ...(valore('anno') ? { anno: valore('anno') } : {}),
         ...(prezzoTesto ? { prezzoAcquisto: prezzo } : {}),
@@ -64,8 +66,14 @@ export function apriNuovaCopia(salva, { copie = () => [], signal } = {}) {
                 ${campoSuggerimenti('anno', 'Anno di edizione', 'inputmode="numeric"')}
                 <label>Prezzo acquisto (€) <input name="prezzoAcquisto" type="number" min="0" step="0.01"></label>
                 <label>Data acquisto <input name="dataAcquisto" type="date" value="${oggiRoma()}" required></label>
+                <label><span id="etichetta-stato-nuova-copia">Stato</span>
+                    <select name="stato" aria-labelledby="etichetta-stato-nuova-copia">
+                        <option value="vendita">In vendita</option>
+                        <option value="collezione">In collezione</option>
+                    </select>
+                </label>
             </div>
-            <p>Viene creata una sola copia, in collezione. Potrai completare gli altri dati con Modifica copia.</p>
+            <p>Potrai completare gli altri dati con Modifica copia.</p>
             <p role="alert" class="errore-inserimento"></p>
             <div class="scheda-actions">
                 <button type="button" class="annulla">Annulla</button>

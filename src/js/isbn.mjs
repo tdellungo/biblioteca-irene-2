@@ -1,3 +1,5 @@
+import { chiaveGoogleBooks } from './isbn-config.mjs';
+
 function cifraEAN(base) {
     const totale = [...base].reduce((somma, cifra, i) => somma + Number(cifra) * (i % 2 ? 3 : 1), 0);
     return String((10 - totale % 10) % 10);
@@ -28,14 +30,14 @@ export function cercaIsbnNelCatalogo(isbn, copie) {
     return { dati, fonte: 'catalogo', discordanti };
 }
 
-async function scaricaJson(url, signal) {
+async function scaricaJson(url, signal, referrerPolicy = 'no-referrer') {
     const richiesta = new AbortController();
     const interrompi = () => richiesta.abort();
     signal.addEventListener('abort', interrompi, { once: true });
     const limite = setTimeout(interrompi, 5000);
     try {
         if (signal.aborted) throw new DOMException('Ricerca annullata', 'AbortError');
-        const risposta = await fetch(url, { signal: richiesta.signal, referrerPolicy: 'no-referrer' });
+        const risposta = await fetch(url, { signal: richiesta.signal, referrerPolicy });
         if (!risposta.ok) throw new Error('Fonte bibliografica non disponibile');
         return await risposta.json();
     } finally {
@@ -45,17 +47,22 @@ async function scaricaJson(url, signal) {
 }
 
 export async function cercaIsbnOnline(isbn, signal) {
-    let consultate = 0;
+    let googleDisponibile = false;
+    let openLibraryDisponibile = false;
     try {
-        const { items } = await scaricaJson('https://www.googleapis.com/books/v1/volumes?q=isbn:' + isbn, signal);
-        consultate++;
+        const url = new URL('https://www.googleapis.com/books/v1/volumes');
+        url.searchParams.set('q', 'isbn:' + isbn);
+        url.searchParams.set('printType', 'books');
+        if (chiaveGoogleBooks) url.searchParams.set('key', chiaveGoogleBooks);
+        const { items } = await scaricaJson(url, signal, 'strict-origin-when-cross-origin');
+        googleDisponibile = true;
         const volume = items?.map(item => item.volumeInfo).find(info =>
             info?.industryIdentifiers?.some(({ identifier }) => isbnCanonico(identifier) === isbn));
         if (volume?.title) {
             return { fonte: 'Google Books', dati: {
                 titolo: volume.title, autore: volume.authors?.join(', '), editore: volume.publisher,
                 anno: volume.publishedDate?.match(/^\d{4}/)?.[0],
-                cover: volume.imageLinks?.thumbnail?.replace(/^http:/, 'https:')
+                cover: (volume.imageLinks?.thumbnail || volume.imageLinks?.smallThumbnail)?.replace(/^http:/, 'https:')
             } };
         }
     } catch (errore) {
@@ -65,7 +72,7 @@ export async function cercaIsbnOnline(isbn, signal) {
     try {
         const chiave = 'ISBN:' + isbn;
         const dati = await scaricaJson('https://openlibrary.org/api/books?bibkeys=' + chiave + '&format=json&jscmd=data', signal);
-        consultate++;
+        openLibraryDisponibile = true;
         const libro = dati[chiave];
         if (libro?.title) {
             return { fonte: 'Open Library', dati: {
@@ -78,6 +85,10 @@ export async function cercaIsbnOnline(isbn, signal) {
     } catch (errore) {
         if (signal.aborted) throw errore;
     }
-    if (!consultate) throw new Error('Le fonti bibliografiche non sono raggiungibili.');
+    if (!googleDisponibile && !openLibraryDisponibile) {
+        throw new Error('Google Books e Open Library non sono disponibili.');
+    }
+    if (!googleDisponibile) throw new Error('Google Books non è disponibile. Nessuna corrispondenza in Open Library.');
+    if (!openLibraryDisponibile) throw new Error('Nessuna corrispondenza in Google Books. Open Library non è disponibile.');
     return null;
 }

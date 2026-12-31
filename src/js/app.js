@@ -755,6 +755,9 @@ function apriAzioneVendita(scheda, libro, nuovoStato, corrente, { riapriScheda =
     const dialogo = document.createElement('dialog');
     dialogo.className = 'azione-vendita';
     dialogo.setAttribute('aria-labelledby', 'titolo-azione-vendita');
+    const canalePrecedente = libro.canaleCessione || '';
+    const canali = [...new Set(['eBay', 'Vinted', 'Subito.it', 'Facebook Marketplace', 'Privato',
+        ...libri.map(copia => copia.canaleCessione).filter(canale => canale && canale !== 'Altro')])];
     dialogo.innerHTML = `
         <form>
             <h3 id="titolo-azione-vendita">${cessione ? 'Registra cessione' : 'Segnala come perso'}</h3>
@@ -767,8 +770,15 @@ function apriAzioneVendita(scheda, libro, nuovoStato, corrente, { riapriScheda =
                 <label>Data di cessione
                     <input name="data" type="date" value="${oggi}" max="${oggi}" required>
                 </label>
-                <label>Canale di vendita
-                    <input name="canale" value="${escapeHTML(libro.canaleCessione || '')}">
+                <label><span id="etichetta-canale-cessione">Canale di vendita</span>
+                    <select name="canale" aria-labelledby="etichetta-canale-cessione">
+                        <option value="">Seleziona un canale</option>
+                        ${canali.map(canale => `<option value="${escapeHTML(canale)}"${canale === canalePrecedente ? ' selected' : ''}>${escapeHTML(canale)}</option>`).join('')}
+                        <option value="Altro"${canalePrecedente === 'Altro' ? ' selected' : ''}>Altro</option>
+                    </select>
+                </label>
+                <label data-altro-canale hidden>Nome del canale
+                    <input name="altroCanale" disabled>
                 </label>
             ` : '<p>La copia sarà visibile nel filtro Perse e danneggiate.</p>'}
             <p class="errore-azione-vendita" role="alert" hidden></p>
@@ -779,6 +789,16 @@ function apriAzioneVendita(scheda, libro, nuovoStato, corrente, { riapriScheda =
         </form>`;
 
     const form = dialogo.querySelector('form');
+    if (cessione) {
+        const scelta = form.elements.namedItem('canale');
+        const etichetta = form.querySelector('[data-altro-canale]');
+        const campo = form.elements.namedItem('altroCanale');
+        function aggiornaAltroCanale() {
+            etichetta.hidden = campo.disabled = scelta.value !== 'Altro';
+        }
+        scelta.addEventListener('change', aggiornaAltroCanale);
+        aggiornaAltroCanale();
+    }
     const conferma = form.querySelector('[type="submit"]');
     const annulla = form.querySelector('[type="button"]');
     const errore = form.querySelector('[role="alert"]');
@@ -795,7 +815,7 @@ function apriAzioneVendita(scheda, libro, nuovoStato, corrente, { riapriScheda =
             const campi = new FormData(form);
             dati.prezzoCessione = campi.get('prezzo');
             dati.dataCessione = campi.get('data');
-            dati.canaleCessione = campi.get('canale').trim();
+            dati.canaleCessione = campi.get('altroCanale')?.trim() || campi.get('canale').trim();
         }
         conferma.disabled = true;
         annulla.disabled = true;
